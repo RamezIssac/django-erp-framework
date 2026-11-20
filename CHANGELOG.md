@@ -14,6 +14,8 @@ All notable changes to this project are/will be documented in this file.
 - `erp_docs` release notes: pages under `whats-new/` (one per version, per-language subdirectories and `perms` as for any page) render together on the What's new page (`erp_docs:whats_new`), newest version first, with one "What's new" entry in the page list. Arabic translations for the new strings.
 - Install extras for the admin theme: `django-erp-framework[jazzy-tabler]` and `django-erp-framework[jazzmin]` (django-jazzmin 3.0 or later).
 - System check `erp_framework.E011`: a theme integration app (`erp_framework.admin.jazzy_tabler_integration`, `erp_framework.admin.jazzmin_integration`) is installed without its theme app.
+- `erp_framework.reporting.mcp.ReportToolsMixin`: read-only MCP tools `list_reports`, `describe_report`, `run_report`, `list_dynamic_report_models` and `run_dynamic_report` for a django-admin-api-mcp `AdminMcpSite`, mixed into `ERPMcpSite`. Reports are gated by `report_access_function(request, "view", report)` and the token scopes on the base model; every registered report is exposed by default (`is_report_exposed` narrows it). `run_report` returns compact rows with totals over all rows (`max_rows` 200 by default, capped at 1000). `run_dynamic_report` runs django-slick-reporting's JSON report spec over the MCP-exposed models the user may view. `describe_report` includes a report's `extra_params` in its `params_schema`.
+- Test requirements pin django-slick-reporting to its `feature/slick-mcp-runner` branch.
 
 ### Changed
 - CI runs the test suite on PostgreSQL 17 next to SQLite. `DB_BACKEND=postgresql` runs it on PostgreSQL locally, with the connection from libpq's `PGHOST`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`.
