@@ -5,6 +5,8 @@ All notable changes to this project are/will be documented in this file.
 ### Changed
 - `EntityAdmin` no longer sets `list_select_related = True` (deprecated in Django 6.1). The changelist joins the foreign keys named in `list_display`; set `list_select_related` on a subclass whose callables read `owner` or `lastmod_user`.
 - `EntityAdmin.get_actions()` accepts Django 6.1's `action_location` argument.
+- `erp_framework.api` needs django-admin-api-mcp 0.1.0a4 or later, which renamed its import package and app label from `admin_api` to `admin_api_mcp`: settings use `INSTALLED_APPS += ["admin_api_mcp"]` and `admin_api_mcp.middleware.ApiRequestMiddleware`. Install it with the new `api` extra (`django-erp-framework[api]`).
+- MCP dry runs validate only: they run the form, the inlines and `whole_changeform_validation` through the new `EntityAdmin.validate_changeform`, and skip `pre_save`, `post_save` and the `changeform_saved` signal.
 
 ### Fixed
 - `erp_framework.reporting` sets `default_auto_field = BigAutoField` to match its migrations: projects on `DEFAULT_AUTO_FIELD = AutoField` no longer get a pending migration for `GroupReportPermission.id` and `UserReportPermission.id`.

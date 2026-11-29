@@ -1,7 +1,7 @@
 JSON API (django-admin-api-mcp)
 ===============================
 
-The ERP admin can also be used as a JSON API through `django-admin-api-mcp` (package ``admin_api``).
+The ERP admin can also be used as a JSON API through `django-admin-api-mcp` (package ``admin_api_mcp``).
 There is no second admin class to write. The same ``EntityAdmin`` / ``TransactionAdmin``
 drives the HTML admin and the API, and it differs only where you write an ``api_`` twin.
 
@@ -11,8 +11,8 @@ Setup
 .. code-block:: python
 
     # settings.py
-    INSTALLED_APPS += ["admin_api"]
-    MIDDLEWARE += ["admin_api.middleware.ApiRequestMiddleware"]
+    INSTALLED_APPS += ["admin_api_mcp"]
+    MIDDLEWARE += ["admin_api_mcp.middleware.ApiRequestMiddleware"]
 
     # urls.py
     from erp_framework.api import erp_api_site
@@ -88,7 +88,7 @@ django-admin-api-mcp, with the same permissions, ``whole_changeform_validation``
 
 .. code-block:: bash
 
-    pip install django-admin-api-mcp
+    pip install "django-erp-framework[api]"
 
 .. code-block:: python
 
