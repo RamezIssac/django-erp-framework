@@ -99,16 +99,18 @@ clone the repo, install the test requirements and run the tests::
 Mutation testing
 ~~~~~~~~~~~~~~~~
 
-Each pull request runs mutation testing on the Python lines it changes and lists the surviving
-mutants in the job summary of the ``Mutation`` workflow (report only). To run the same check
+Each pull request runs mutation testing on the Python lines it changes and measures their coverage
+(``scripts/mutate_changed.py``, ``Mutation`` workflow). It posts the mutant counts, the changed-lines
+coverage, up to 40 surviving mutants and the changed lines no test runs to the job summary and a PR
+comment. It is a report: survivors and uncovered lines do not fail the PR. To run the same check
 locally from the repo root::
 
     $ pip install "mutmut[patch]==2.5.1"
-    $ git diff -U0 origin/develop...HEAD -- 'erp_framework/*.py' ':!erp_framework/**/migrations/*' > pr.patch
-    $ mutmut run --paths-to-mutate erp_framework --use-patch-file pr.patch \
-        --runner "python tests/runtests.py --noinput --failfast"
+    $ python scripts/mutate_changed.py origin/develop   # BASE: the branch the PR targets
     $ mutmut results      # ids of the surviving mutants
     $ mutmut show <id>    # the diff of one mutant
+
+The report prints at the end and stays in ``comment.md``.
 
 Kill a survivor with a test that asserts the mutated value. When the mutant cannot change behaviour
 (an equivalent mutant), mark the line with ``# pragma: no mutate`` and a short reason::

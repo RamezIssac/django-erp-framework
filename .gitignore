@@ -345,5 +345,6 @@ pip-selfcheck.json
 .ipython/
 
 project_files/*
-# mutmut
+# mutmut (scripts/mutate_changed.py)
 .mutmut-cache
+comment.md
