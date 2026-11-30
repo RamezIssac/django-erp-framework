@@ -1,5 +1,5 @@
 """
-Optional JSON API over the ERP admin site, powered by django-admin-api-mcp (``admin_api``).
+Optional JSON API over the ERP admin site, powered by django-admin-api-mcp (``admin_api_mcp``).
 
 Every admin registered on ``erp_admin_site`` is exposed (``api_enabled = False`` hides one),
 with the same permissions, querysets, forms, inlines and actions as the HTML admin. Writes go
@@ -10,8 +10,8 @@ LogEntry and reversion all run exactly as they do for the HTML change form.
 Setup::
 
     # settings.py
-    INSTALLED_APPS += ["admin_api"]
-    MIDDLEWARE += ["admin_api.middleware.ApiRequestMiddleware"]
+    INSTALLED_APPS += ["admin_api_mcp"]
+    MIDDLEWARE += ["admin_api_mcp.middleware.ApiRequestMiddleware"]
 
     # urls.py
     from erp_framework.api import erp_api_site
@@ -29,8 +29,8 @@ transports::
 This module requires django-admin-api-mcp; erp_framework itself does not.
 """
 
-from admin_api import AdminApiSite
-from admin_api.mcp import AdminMcpSite
+from admin_api_mcp import AdminApiSite
+from admin_api_mcp.mcp import AdminMcpSite
 
 from erp_framework.sites import erp_admin_site
 

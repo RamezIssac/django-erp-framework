@@ -17,3 +17,6 @@ pyquery
 # The report JSON response is columnar since 1.5.0; tests rely on
 # ReportGenerator.columns_to_rows() shipped by that release.
 django-slick-reporting >= 1.5.1
+# erp_framework.api tests (api_tests). Import name admin_api_mcp from 0.1.0a4; pinned to git
+# until 0.1.0a4 is on PyPI, then django-erp-framework[api].
+django-admin-api-mcp @ git+https://github.com/RamezIssac/django-admin-api@f06a07b2b165491a91fcecdd1f80556f80c3bd22
