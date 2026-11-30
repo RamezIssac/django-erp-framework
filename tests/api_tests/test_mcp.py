@@ -71,7 +71,7 @@ class ErpMcpTests(TestCase):
     def test_create_runs_erp_hooks(self):
         out, err = self.call("create_object", {"model": "api_tests.order", "data": self.order_data()})
         self.assertFalse(err, out)
-        order = Order.objects.get(pk=out["object"]["pk"])
+        order = Order.objects.get(pk=out["object"]["id"])
         self.assertEqual(out["object"]["value"], "20.00")  # post_save recomputed it
         self.assertEqual(
             api_admin.calls, [("whole_changeform_validation", True), ("pre_save", False), ("post_save", False)]
@@ -80,16 +80,13 @@ class ErpMcpTests(TestCase):
         self.assertEqual(order.owner, self.user)
         self.assertEqual(Version.objects.get_for_object(order).count(), 1)
 
-    def test_dry_run_runs_hooks_then_rolls_back(self):
+    def test_dry_run_validates_only(self):
         out, err = self.call("create_object", {"model": "api_tests.order", "data": self.order_data(), "dry_run": True})
         self.assertFalse(err, out)
         self.assertTrue(out["valid"])
-        self.assertEqual(out["object"]["value"], "20.00")
-        self.assertEqual(
-            api_admin.calls, [("whole_changeform_validation", True), ("pre_save", False), ("post_save", False)]
-        )
-        # the signal fires during a dry run; receivers can tell from request.is_dry_run
-        self.assertEqual(self.signals, [("Order", True, True)])
+        self.assertNotIn("object", out)
+        self.assertEqual(api_admin.calls, [("whole_changeform_validation", True)])
+        self.assertEqual(self.signals, [])
         self.assertFalse(Order.objects.exists())
         self.assertFalse(OrderLine.objects.exists())
         self.assertFalse(LogEntry.objects.exists())
@@ -118,7 +115,7 @@ class ErpMcpTests(TestCase):
 
     @unittest.skipUnless(HAS_MCP_SDK, "needs the MCP SDK (django-admin-api-mcp)")
     def test_http_endpoint(self):
-        from admin_api.models import ApiToken
+        from admin_api_mcp.models import ApiToken
 
         _, raw = ApiToken.objects.create_token(self.user, "mcp", kind="mcp")
         body = {

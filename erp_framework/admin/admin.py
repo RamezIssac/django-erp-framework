@@ -61,7 +61,7 @@ changeform_saved = Signal()
 class ChangeformResult:
     """Outcome of :meth:`EntityAdmin.process_changeform`.
 
-    Same attributes as ``admin_api.writes.ChangeformResult`` so the JSON API
+    Same attributes as ``admin_api_mcp.writes.ChangeformResult`` so the JSON API
     (django-admin-api-mcp) can run the very same pipeline as the HTML change form.
     """
 
@@ -527,22 +527,14 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
         pass
 
     ###
-    def process_changeform(self, request, obj, change):
+    def validate_changeform(self, request, obj, change):
         """
-        Validate and save a submitted change form. No rendering, no redirect.
+        Validate a submitted change form without saving: the form, the inlines, then
+        ``whole_changeform_validation``. Run by :meth:`process_changeform` and by
+        django-admin-api-mcp dry runs.
 
-        ``request`` is a POST request carrying the change form data in ``request.POST`` /
-        ``request.FILES``. Called by :meth:`_changeform_view` (HTML admin) and by
-        django-admin-api-mcp (JSON API), so both run the same hooks:
-
-        1. ``whole_changeform_validation``
-        2. ``pre_save()`` before saving
-        3. ``post_save()`` after saving
-        4. the ``changeform_saved`` signal
-
-        :return: :class:`ChangeformResult`
+        :return: :class:`ChangeformResult`; ``obj`` is the unsaved instance.
         """
-        add = not change
         ModelForm = self.get_form(request, obj, change=change)
         form = ModelForm(request.POST, request.FILES, instance=obj)
         form_validated = form.is_valid()
@@ -553,26 +545,48 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
         formsets, inline_instances = self._create_formsets(
             request, new_object, change=change
         )
-        if (
+        valid = (
             all_valid(formsets)
             and form_validated
             and self.whole_changeform_validation(request, form, formsets, change)
-        ):
-            self.pre_save(form, formsets, change=change)
-            self.save_model(request, new_object, form, change)
-            self.save_related(request, form, formsets, change)
-            self.post_save(request, new_object, form, formsets, change)
-            changeform_saved.send(self.model, instance=new_object, created=add, request=request)
+        )
+        return ChangeformResult(
+            bool(valid), new_object, form, formsets, change, inline_instances
+        )
 
-            change_message = self.construct_change_message(request, form, formsets, add)
-            if add:
-                self.log_addition(request, new_object, change_message)
-            else:
-                self.log_change(request, new_object, change_message)
-            return ChangeformResult(
-                True, new_object, form, formsets, change, inline_instances
-            )
-        return ChangeformResult(False, None, form, formsets, change, inline_instances)
+    def process_changeform(self, request, obj, change):
+        """
+        Validate and save a submitted change form. No rendering, no redirect.
+
+        ``request`` is a POST request carrying the change form data in ``request.POST`` /
+        ``request.FILES``. Called by :meth:`_changeform_view` (HTML admin) and by
+        django-admin-api-mcp (JSON API), so both run the same hooks:
+
+        1. :meth:`validate_changeform` (``whole_changeform_validation``)
+        2. ``pre_save()`` before saving
+        3. ``post_save()`` after saving
+        4. the ``changeform_saved`` signal
+
+        :return: :class:`ChangeformResult`
+        """
+        result = self.validate_changeform(request, obj, change)
+        if not result.valid:
+            result.obj = None
+            return result
+        add = not change
+        new_object, form, formsets = result.obj, result.form, result.formsets
+        self.pre_save(form, formsets, change=change)
+        self.save_model(request, new_object, form, change)
+        self.save_related(request, form, formsets, change)
+        self.post_save(request, new_object, form, formsets, change)
+        changeform_saved.send(self.model, instance=new_object, created=add, request=request)
+
+        change_message = self.construct_change_message(request, form, formsets, add)
+        if add:
+            self.log_addition(request, new_object, change_message)
+        else:
+            self.log_change(request, new_object, change_message)
+        return result
 
     def _changeform_view(self, request, object_id, form_url, extra_context):
         """
