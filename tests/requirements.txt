@@ -16,8 +16,8 @@ coverage
 pyquery
 # The report JSON response is columnar since 1.5.0; tests rely on
 # ReportGenerator.columns_to_rows() shipped by that release.
-# The MCP report tools need the headless runner, compact output and dynamic report,
-# merged into feature/dynamic_dashboard; pinned to that commit.
-django-slick-reporting @ git+https://github.com/RamezIssac/django-slick-reporting.git@56527ccd37efc46a8d12df6eae687d20decf1cd5
+# The MCP report tools need the headless runner, compact output, dynamic report, total_columns and
+# run(max_rows=...) (django-slick-reporting PR 133); pinned to that commit.
+django-slick-reporting @ git+https://github.com/RamezIssac/django-slick-reporting.git@4969598e3ffedc55145367e7d35959fa21cae305
 # erp_framework.api tests (api_tests).
 django-admin-api-mcp >= 0.1.0
