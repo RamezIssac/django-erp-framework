@@ -8,16 +8,26 @@ does)::
         report_max_rows = 100
 
 The tools are ``list_reports``, ``describe_report``, ``run_report``, ``list_dynamic_report_models``
-and ``run_dynamic_report``; docs/source/topics/api.rst ("Reports over MCP") describes them. This module
-requires django-admin-api-mcp and django-slick-reporting; erp_framework itself does not.
+and ``run_dynamic_report``; docs/source/topics/api.rst ("Reports over MCP") describes them. ``run_report``'s
+description carries a catalog of the reports the user may run, and results carry ``help`` lines naming
+the next call when rows are cut or none match (``total_columns`` and ``summary_report`` on a report class
+shape them; see "Row policy and help lines" in the docs). This module requires django-admin-api-mcp
+and django-slick-reporting; erp_framework itself does not.
 """
 
 import copy
+import difflib
 
 from django import forms
 from django.apps import apps
 from django.contrib.auth import get_user_model
-from django.core.exceptions import NON_FIELD_ERRORS, FieldDoesNotExist, PermissionDenied, ValidationError
+from django.core.exceptions import (
+    NON_FIELD_ERRORS,
+    FieldDoesNotExist,
+    ImproperlyConfigured,
+    PermissionDenied,
+    ValidationError,
+)
 from django.utils.translation import gettext
 
 from admin_api import scopes
@@ -36,6 +46,8 @@ from slick_reporting.dynamic_report import (
     describe_dynamic_report_models,
     run_dynamic_report,
 )
+from slick_reporting.fields import ComputationField, FirstBalanceField
+from slick_reporting.generator import ReportGenerator
 from slick_reporting.helpers import compact_response, get_field_from_query_text
 from slick_reporting.registry import field_registry
 from slick_reporting.views import SlickReportingListViewMixin
@@ -48,22 +60,58 @@ REPORT_TOOL_NAMES = frozenset(
 )
 
 REPORT_INSTRUCTIONS = """
-7. Reports: call list_reports to see the reports you may run, describe_report for a report's \
-parameters, then run_report. Results are compact: 'columns', positional 'rows', and 'totals' \
-computed over all rows even when 'truncated' is true. Name a report by its 'title', a column by its \
-label and a kind of record by its name ('base_model_name', 'report_model_name'), not by their codes \
-or model paths. A parameter that picks records, such as a client or a product, takes their IDs: get \
-them from resolve_entities with 'models' set to the parameter's 'x-related-model', and name each \
-record by its label.
-8. When no registered report answers the question, call list_dynamic_report_models for the kinds of \
-record and fields you may use (name each by its 'verbose_name'), then build a report with \
-run_dynamic_report."""
+7. Reports: run_report's description lists the reports you may run (else call list_reports). Run one \
+with run_report, passing resolve_entities IDs as lists: {'client_id': [5]}; when none fits, \
+run_dynamic_report. For a top N, pass order_by ('-key' for highest first) and max_rows. Name reports by \
+title, columns by label.
+Note: run the report for a kind of record ('sales by client'), not resolve_entities or describe_model, \
+because it groups by it.
+Note: answer totals and balances with a report, not summed list_objects rows, because hand sums hide \
+what the report leaves out."""
+
+# Catalog detail levels, richest first: run_report's description uses the first that fits.
+CATALOG_HEADERS = {
+    "questions": "Reports you may run (code: question | params | order_by key=label | balance = includes all "
+    "before start_date):",
+    "short": "Reports you may run (code: question | params | order_by keys):",
+    "params": "Reports you may run (code | params | order_by keys; list_reports has the questions):",
+    "codes": "Reports you may run (codes; list_reports has questions, params and order_by keys):",
+}
+
+RUN_REPORT_DESCRIPTION = (
+    "Run a registered report. The reports below (or list_reports) show each report's params and order_by "
+    "keys in full: run one directly, and call describe_report only for a parameter it does not list. "
+    "Everything but 'report' is optional: 'params' takes the listed params as lists of IDs (omitted: every "
+    "record) plus start_date and end_date (omitted: the report's default range); 'order_by' takes one "
+    "listed key, '-key' for highest first (omitted: the report's own order); with max_rows it gives a top "
+    "N. Returns 'columns', positional 'rows', 'totals' computed over all rows even when 'truncated' is "
+    "true, row_count, date_window and, when rows are cut or none match, 'help' with the next call."
+)
 
 SPEC_SCHEMA = {k: v for k, v in DYNAMIC_REPORT_SPEC_SCHEMA.items() if k != "$schema"}
+SPEC_GUIDE = (
+    "kind 'aggregate' computes columns per group_by value, 'list' returns matching rows. columns are field "
+    "paths or {method, field} aggregations; optional: date_field with start_date/end_date, "
+    "time_series_pattern with time_series_columns, crosstab_field with crosstab_ids and crosstab_columns, "
+    "ORM-style filters."
+)
+SPEC_EXAMPLE = {
+    "report_model": "store.SalesLine",
+    "group_by": "client",
+    "columns": ["name", {"method": "Sum", "field": "value", "name": "sales"}],
+    "date_field": "date",
+    "start_date": "2026-03-01",
+    "end_date": "2026-03-31",
+}
+
+# list_reports fields: the defaults route a question to a run, the others come with 'fields'.
+DEFAULT_ENTRY_FIELDS = ("report", "question", "params", "order_by")
+CATALOG_ENTRY_FIELDS = ("report", "description", "question", "params", "order_by", "balance")
 
 REPORT_ARG = {
     "type": "string",
-    "description": "Report code exactly as returned by list_reports (e.g. 'client.balances'). "
+    "description": "Report code exactly as listed in run_report's description or by list_reports "
+    "(e.g. 'client.balances'). "
     "Tell the user the report's title, not its code.",
 }
 
@@ -71,22 +119,36 @@ REPORT_ARG = {
 class ReportToolsMixin:
     """Adds the report tools to an ``AdminMcpSite`` subclass.
 
-    A report is listed and runnable when ``is_report_exposed`` allows it (default: every report
-    registered on the API site's admin site), ``report_access_function(request, "view", report)``
-    passes, and the token scopes allow ``view`` on the report's base model.
+    A report is listed and runnable when ``is_report_exposed`` allows it (default: its base model's
+    admin is exposed through MCP), ``report_access_function(request, "view", report)`` passes, and the
+    token scopes allow ``view`` on the report's base model.
     """
 
-    report_max_rows = 200
+    report_max_rows = 50
     report_max_rows_cap = 1000
+    report_summary_rows = 10
+    report_catalog_max = 40
+    # Claude Code keeps 4,096 characters of a tool description (16,384 once loaded through tool search).
+    report_tool_description_max_chars = 4096
     instructions = DEFAULT_INSTRUCTIONS + REPORT_INSTRUCTIONS
 
     # --- policy hooks (override in a subclass) -------------------------------------------------
     def is_report_exposed(self, report_class) -> bool:
-        return True
+        """Default: the report's base model is exposed (a report without a base model is kept)."""
+        base_model = getattr(report_class, "base_model", None)
+        return base_model is None or self.is_model_exposed(base_model)
+
+    def is_model_exposed(self, model) -> bool:
+        model_admin = self.api_site.admin_site._registry.get(model)
+        return model_admin is not None and self.is_exposed(model_admin)
 
     def get_report_description(self, report_class, request) -> str:
         description = getattr(report_class, "report_description", "") or (report_class.__doc__ or "").strip()
         return str(description or report_class.get_report_title())
+
+    def get_report_question(self, report_class, request) -> str:
+        """The short catalog question (5 to 8 words): ``report_question``, else the title."""
+        return str(getattr(report_class, "report_question", "") or report_class.get_report_title())
 
     def has_report_permission(self, request, report_class) -> bool:
         if not app_settings.report_access_function(request, "view", report_class):
@@ -107,6 +169,22 @@ class ReportToolsMixin:
             and model_admin.has_view_or_change_permission(request)
         }
 
+    def get_report_catalog(self, request, room: int) -> str:
+        """The reports ``request``'s user may run, at the richest ``CATALOG_HEADERS`` level that fits in
+        ``room`` characters; empty without a user, above ``report_catalog_max`` or when none fits."""
+        if not getattr(getattr(request, "user", None), "is_authenticated", False):
+            return ""
+        with self.translation_override(request):
+            reports = self.get_reports(request)
+            if not reports or len(reports) > self.report_catalog_max:
+                return ""
+            entries = [report_entry(self, request, report_class, CATALOG_ENTRY_FIELDS) for report_class in reports]
+        for detail, header in CATALOG_HEADERS.items():
+            catalog = "\n".join([header, *(catalog_line(entry, detail) for entry in entries)])
+            if len(catalog) <= room:
+                return catalog
+        return ""
+
     # --- registry ------------------------------------------------------------------------------
     def get_reports(self, request, code=None) -> list:
         reports = report_registry.get_all_reports(admin_site=self.api_site.admin_site.name)
@@ -116,18 +194,27 @@ class ReportToolsMixin:
 
     def get_report(self, request, code: str):
         reports = self.get_reports(request, code)
-        if not reports:
-            raise NotFound(f"Unknown report {code!r}; call list_reports for the available codes.")
-        return reports[0]
+        if reports:
+            return reports[0]
+        codes = [report_class.get_report_code() for report_class in self.get_reports(request)]
+        closest = difflib.get_close_matches(code, codes, n=1)
+        help_line = (
+            gettext("Closest report: run_report(report='%(code)s').") % {"code": closest[0]}
+            if closest
+            else gettext("Call list_reports for the codes you may run.")
+        )
+        raise NotFound(f"Unknown report {code!r}; call list_reports for the available codes.", help=[help_line])
 
     # --- tools ---------------------------------------------------------------------------------
     def get_tools(self, request=None) -> list:
-        return super().get_tools(request) + self.get_report_tools()
+        return super().get_tools(request) + self.get_report_tools(request)
 
     def get_view_tools(self, request=None, *, reserved=()) -> list:
         return super().get_view_tools(request, reserved={*reserved, *REPORT_TOOL_NAMES})
 
-    def get_report_tools(self) -> list:
+    def get_report_tools(self, request=None) -> list:
+        room = self.report_tool_description_max_chars - len(RUN_REPORT_DESCRIPTION) - 2
+        catalog = self.get_report_catalog(request, room) if request is not None else ""
         max_rows = {
             "type": "integer",
             "minimum": 1,
@@ -139,10 +226,18 @@ class ReportToolsMixin:
             ToolSpec(
                 name="list_reports",
                 title="List reports",
-                description="The reports you may run: code, title, description, the kind of record it covers "
-                "(base_model with its name in base_model_name), kind (group, series, crosstab or list) "
-                "and whether it filters by date.",
-                input_schema=obj({}),
+                description="The reports you may run, when run_report's description lists none: code "
+                "('report'), 'question', 'params' (each parameter that picks records, with the kind of record "
+                "its IDs come from) and 'order_by' (the keys run_report sorts by, with labels). 'fields' adds "
+                "more; 'balance' means balance columns include everything before start_date.",
+                input_schema=obj(
+                    {
+                        "fields": {
+                            "type": "array",
+                            "items": {"enum": [name for name in ENTRY_FIELDS if name not in DEFAULT_ENTRY_FIELDS]},
+                        }
+                    }
+                ),
                 handler=list_reports,
                 annotations=READ_ONLY,
             ),
@@ -158,13 +253,18 @@ class ReportToolsMixin:
             ToolSpec(
                 name="run_report",
                 title="Run a report",
-                description="Run a registered report. 'params' follows describe_report's params_schema; "
-                "omitted dates use the report's default range. Returns columns, rows, totals, "
-                "row_count, truncated and date_window.",
+                description=f"{RUN_REPORT_DESCRIPTION}\n\n{catalog}" if catalog else RUN_REPORT_DESCRIPTION,
                 input_schema=obj(
                     {
                         "report": REPORT_ARG,
-                        "params": {"type": "object", "description": "Report parameters (see describe_report)."},
+                        "params": {
+                            "type": "object",
+                            "description": "Report parameters, e.g. {'client_id': [5], 'start_date': '2026-01-01'}.",
+                        },
+                        "order_by": {
+                            "type": "string",
+                            "description": "An order_by key of the report, e.g. '-__balance__' for highest first.",
+                        },
                         "max_rows": max_rows,
                     },
                     required=["report"],
@@ -176,7 +276,9 @@ class ReportToolsMixin:
                 name="list_dynamic_report_models",
                 title="List models for dynamic reports",
                 description="The kinds of record a run_dynamic_report spec may read, with their fields: name, "
-                "verbose_name, type, whether it is numeric, a date or a relation, and the related kind of record.",
+                "verbose_name, type, whether it is numeric, a date or a relation, and the related kind of record; "
+                "plus the spec grammar ('spec_schema', 'spec_guide', 'spec_example'). Name each kind of record "
+                "and field by its verbose_name.",
                 input_schema=obj({}),
                 handler=list_dynamic_report_models,
                 annotations=READ_ONLY,
@@ -184,17 +286,16 @@ class ReportToolsMixin:
             ToolSpec(
                 name="run_dynamic_report",
                 title="Create and run a report",
-                description="Build an ad-hoc report from a JSON spec and run it, when no registered report "
-                "answers the question. The spec names a report_model (from list_dynamic_report_models), "
-                "kind 'aggregate' (columns computed per group_by value) or 'list' (matching rows), columns "
-                "as field paths or {method, field} aggregations, and optionally a date_field with "
-                "start_date/end_date, a time_series_pattern with time_series_columns, a crosstab_field "
-                "with crosstab_ids and crosstab_columns, and ORM-style filters. Example: {'report_model': "
-                "'store.SalesLine', 'group_by': 'client', 'columns': ['name', {'method': 'Sum', 'field': "
-                "'value', 'name': 'sales'}], 'date_field': 'date', 'start_date': '2026-03-01', "
-                "'end_date': '2026-03-31'}. Only models you may view are allowed. Returns the same shape "
-                "as run_report.",
-                input_schema=obj({"spec": SPEC_SCHEMA, "max_rows": max_rows}, required=["spec"]),
+                description="Build an ad-hoc report from a spec and run it, when no registered report answers "
+                "the question. list_dynamic_report_models gives the kinds of record, their fields and the spec "
+                "grammar. Returns the same shape as run_report.",
+                input_schema=obj(
+                    {
+                        "spec": {"type": "object", "description": "The report spec ('spec_schema')."},
+                        "max_rows": max_rows,
+                    },
+                    required=["spec"],
+                ),
                 handler=dynamic_report,
                 annotations=READ_ONLY,
             ),
@@ -225,8 +326,63 @@ def column_name(column) -> str:
     return column if isinstance(column, str) else getattr(column, "name", None) or column.__name__
 
 
-def params_schema(view) -> dict:
+def computation_classes(column):
+    """The computation field classes ``column`` names, with every class they require."""
+    if isinstance(column, (list, tuple)):
+        column = column[0]
+    if isinstance(column, str):
+        if column not in field_registry.get_all_report_fields_names():
+            return
+        column = field_registry.get_field_by_name(column)
+    if not (isinstance(column, type) and issubclass(column, ComputationField)):
+        return
+    pending, seen = [column], set()
+    while pending:
+        klass = pending.pop()
+        if klass not in seen:
+            seen.add(klass)
+            yield klass
+            pending.extend(klass._get_required_classes())
+
+
+def all_columns(report_class) -> list:
+    """The report's columns, time series columns and crosstab columns."""
+    return [
+        *(report_class.columns or []),
+        *(report_class.time_series_columns or []),
+        *(report_class.crosstab_columns or []),
+    ]
+
+
+def is_balance_report(report_class) -> bool:
+    return any(
+        issubclass(klass, FirstBalanceField)
+        for column in all_columns(report_class)
+        for klass in computation_classes(column)
+    )
+
+
+def record_params(site, view) -> dict:
+    """``{param: related model label}`` of the form fields that pick records resolve_entities can find:
+    an MCP-exposed model outside ``excluded_models``."""
+    return {
+        name: model_label(field.queryset.model)
+        for name, field in view.get_form_class().base_fields.items()
+        if isinstance(field, forms.ModelChoiceField)
+        and site.is_model_exposed(field.queryset.model)
+        and not is_excluded(site, field.queryset.model)
+    }
+
+
+def params_schema(site, view) -> dict:
     schema = form_object_schema(view.get_form_class(), required=True)
+    shown = record_params(site, view)
+    schema["properties"] = {
+        name: prop
+        for name, prop in schema["properties"].items()
+        if "x-related-model" not in prop or name in shown
+    }
+    schema["required"] = [name for name in schema.get("required", []) if name in schema["properties"]]
     schema["properties"].update(view.extra_params or {})
     return schema
 
@@ -235,6 +391,78 @@ def report_view(request, report_class):
     view = report_class()
     view.setup(request)
     return view
+
+
+def report_entry(site, request, report_class, fields) -> dict:
+    """What ``list_reports`` and the run_report catalog say about a report: ``fields`` of ``ENTRY_FIELDS``."""
+    return {name: ENTRY_FIELDS[name](site, request, report_class) for name in ENTRY_FIELDS if name in fields}
+
+
+def parse_columns(report_class, columns) -> list | None:
+    """slick's parsed ``columns`` of the report (name, verbose_name, source), or None when they do not parse."""
+    try:
+        parsed = ReportGenerator.check_columns(
+            report_class,
+            list(columns),
+            report_class.group_by,
+            report_class.get_report_model(),
+            container_class=report_class,
+            group_by_custom_querysets=report_class.group_by_custom_querysets,
+        )
+    except (FieldDoesNotExist, ImproperlyConfigured):
+        return None
+    return [column for column in parsed if column["name"] != "__index__"]
+
+
+def column_labels(report_class) -> list:
+    """The labels of the report's columns, time series columns and crosstab columns."""
+    columns = all_columns(report_class)
+    parsed = parse_columns(report_class, columns)
+    if parsed is None:
+        return [column_name(column) for column in columns]
+    return [str(column["verbose_name"]) for column in parsed]
+
+
+def order_columns(report_class) -> dict:
+    """``{key: label}`` of the computed columns slick can sort a grouped report's rows by (not list reports)."""
+    if report_kind(report_class) == "list":
+        return {}
+    parsed = parse_columns(report_class, report_class.columns or []) or []
+    return {column["name"]: str(column["verbose_name"]) for column in parsed if column["source"] == "magic_field"}
+
+
+ENTRY_FIELDS = {
+    "report": lambda site, request, report_class: report_class.get_report_code(),
+    "title": lambda site, request, report_class: str(report_class.get_report_title()),
+    "description": lambda site, request, report_class: site.get_report_description(report_class, request),
+    "question": lambda site, request, report_class: site.get_report_question(report_class, request),
+    "base_model": lambda site, request, report_class: model_label(report_class.base_model),
+    "base_model_name": lambda site, request, report_class: model_name(report_class.base_model),
+    "kind": lambda site, request, report_class: report_kind(report_class),
+    "date_filter": lambda site, request, report_class: bool(report_class.date_field),
+    "params": lambda site, request, report_class: record_params(site, report_view(request, report_class)),
+    "balance": lambda site, request, report_class: is_balance_report(report_class),
+    "columns": lambda site, request, report_class: column_labels(report_class),
+    "order_by": lambda site, request, report_class: order_columns(report_class),
+}
+
+
+def catalog_line(entry, detail="questions") -> str:
+    """The report's catalog line at ``detail``, one of ``CATALOG_HEADERS``: enough for a plain run."""
+    if detail == "codes":
+        return entry["report"]
+    parts = [entry["report"]]
+    if detail in ("questions", "short"):
+        text = entry["description"] if detail == "questions" else entry["question"]
+        parts = [f"{entry['report']}: {' '.join(text.split())}"]
+    if entry["params"]:
+        parts.append("params " + ", ".join(entry["params"]))
+    if entry["order_by"]:
+        keys = entry["order_by"].items() if detail == "questions" else ((key, None) for key in entry["order_by"])
+        parts.append("order_by " + ", ".join(key if label is None else f"{key}={label}" for key, label in keys))
+    if detail == "questions" and entry["balance"]:
+        parts.append("balance")
+    return " | ".join(parts)
 
 
 def _max_rows(site, args) -> int:
@@ -267,19 +495,14 @@ def _validation_error(exc: ValidationError, detail: str) -> InvalidParams:
 
 # --- handlers: handler(mcp_site, request, arguments) -> dict --------------------------------------
 def list_reports(site, request, args) -> dict:
+    extra = args.get("fields") or []
+    unknown = [name for name in extra if name not in ENTRY_FIELDS] if isinstance(extra, list) else [extra]
+    if unknown:
+        known = ", ".join(name for name in ENTRY_FIELDS if name not in DEFAULT_ENTRY_FIELDS)
+        raise InvalidParams(f"Unknown fields {unknown!r}.", help=[f"'fields' takes any of: {known}."])
+    fields = {*DEFAULT_ENTRY_FIELDS, *extra}
     return {
-        "reports": [
-            {
-                "report": report_class.get_report_code(),
-                "title": str(report_class.get_report_title()),
-                "description": site.get_report_description(report_class, request),
-                "base_model": model_label(report_class.base_model),
-                "base_model_name": model_name(report_class.base_model),
-                "kind": report_kind(report_class),
-                "date_filter": bool(report_class.date_field),
-            }
-            for report_class in site.get_reports(request)
-        ]
+        "reports": [report_entry(site, request, report_class, fields) for report_class in site.get_reports(request)]
     }
 
 
@@ -300,7 +523,7 @@ def describe_report(site, request, args) -> dict:
         "time_series_pattern": report_class.time_series_pattern or None,
         "crosstab_field": report_class.crosstab_field or None,
         "columns": [column_name(c) for c in report_class.columns or []],
-        "params_schema": params_schema(view),
+        "params_schema": params_schema(site, view),
     }
 
 
@@ -324,23 +547,126 @@ def check_related_params(site, request, report_class, params) -> None:
         raise _validation_error(ValidationError(errors), "Invalid report parameters.")
 
 
+def fixed_call(code, **args) -> str:
+    """A run_report call to retry with, for an error's ``help``."""
+    return "run_report(" + ", ".join(f"{name}={value!r}" for name, value in {"report": code, **args}.items()) + ")"
+
+
+def params_help(view, code, params, error: InvalidParams) -> list:
+    """``help`` for refused params: the closest name for an unknown one, the ID list shape for a bad ID."""
+    form_fields = view.get_form_class().base_fields
+    known = [*form_fields, *(view.extra_params or {})]
+    lines = []
+    for name, errors in error.extra.get("fields", {}).items():
+        if any(e["code"] == "unknown_parameter" for e in errors):
+            closest = difflib.get_close_matches(name, known, n=1)
+            if closest:
+                lines.append(fixed_call(code, params={closest[0]: params[name]}))
+            else:
+                lines.append(gettext("Parameters of this report: %(names)s.") % {"names": ", ".join(known)})
+        elif isinstance(form_fields.get(name), forms.ModelChoiceField):
+            lines.append(fixed_call(code, params={name: ["<id from resolve_entities>"]}))
+    return lines
+
+
+def run_report_help(site, request, report_class, result, params, order_by) -> list:
+    """The next calls when none match or the default ``max_rows`` cut the rows, from the report's order_by
+    keys, params and ``summary_report``."""
+    if result["row_count"] == 0:
+        window = result["date_window"]
+        lines = [gettext("No rows match.")]
+        if report_class.date_field and window["start"]:
+            lines.append(
+                gettext("Widen start_date and end_date (now %(start)s to %(end)s) in params.")
+                % {"start": window["start"][:10], "end": (window["end"] or "")[:10]}
+            )
+        picked = [name for name in params if name in record_params(site, report_view(request, report_class))]
+        if picked:
+            lines.append(gettext("Or drop the %(names)s filter.") % {"names": ", ".join(picked)})
+        return lines
+    if not result["truncated"]:
+        return []
+    code = report_class.get_report_code()
+    lines = []
+    keys = order_columns(report_class)
+    if keys and not order_by:
+        lines.append(
+            gettext("For a top N pass order_by='-%(key)s' and max_rows=<n> (order_by keys: %(keys)s).")
+            % {"key": next(iter(keys)), "keys": ", ".join(keys)}
+        )
+    record = record_params(site, report_view(request, report_class))
+    base = model_label(report_class.base_model)
+    name = next((name for name, label in record.items() if label == base), next(iter(record), None))
+    if name and name not in params:
+        lines.append(
+            gettext("For one record pass params {'%(name)s': [<id>]} with an ID from resolve_entities.")
+            % {"name": name}
+        )
+    summary = getattr(report_class, "summary_report", None)
+    if summary is not None and not isinstance(summary, str):
+        summary = summary.get_report_code()
+    summary_class = next(iter(site.get_reports(request, summary)), None) if summary and summary != code else None
+    if summary_class is not None:
+        lines.append(
+            gettext("For totals run %(code)s (%(title)s).")
+            % {"code": summary, "title": summary_class.get_report_title()}
+        )
+    if len(result["rows"]) < site.report_max_rows_cap:
+        lines.append(gettext("For more rows pass max_rows (up to %(cap)s).") % {"cap": site.report_max_rows_cap})
+    return lines
+
+
 def run_report(site, request, args) -> dict:
     report_class = site.get_report(request, _report_code(args))
+    code = report_class.get_report_code()
     params = args.get("params") or {}
     if not isinstance(params, dict):
         raise InvalidParams("'params' must be an object.")
     max_rows = _max_rows(site, args)
-    check_related_params(site, request, report_class, params)
+    view = report_view(request, report_class)
+    form_fields = view.get_form_class().base_fields
+    many = {name for name, field in form_fields.items() if isinstance(field, forms.ModelMultipleChoiceField)}
+    params = {
+        name: [value] if name in many and not isinstance(value, list) else value for name, value in params.items()
+    }
     try:
-        full_response = report_class.run(request, params)
+        check_related_params(site, request, report_class, params)
+    except InvalidParams as error:
+        error.extra["help"] = params_help(view, code, params, error)
+        raise
+    order_by = args.get("order_by") or ""
+    if order_by:
+        keys = order_columns(report_class)
+        if not isinstance(order_by, str) or order_by.removeprefix("-") not in keys:
+            message = (
+                gettext("Sort by one of: %(keys)s; prefix '-' for highest first.") % {"keys": ", ".join(keys)}
+                if keys
+                else gettext("This report cannot be sorted.")
+            )
+            error = {"message": message, "code": "invalid"}
+            closest = difflib.get_close_matches(str(order_by).removeprefix("-"), keys, n=1, cutoff=0) if keys else []
+            retry = [fixed_call(code, order_by=f"-{closest[0]}")] if closest else [fixed_call(code)]
+            raise InvalidParams("Invalid report parameters.", fields={"order_by": [error]}, help=retry)
+    try:
+        full_response = report_class.run(
+            request, params, max_rows=max_rows, **({"default_order_by": order_by} if order_by else {})
+        )
     except PermissionDenied as exc:
         raise PermissionDeniedError(gettext("You may not view this report.")) from exc
     except ValidationError as exc:
-        raise _validation_error(exc, "Invalid report parameters.") from exc
+        error = _validation_error(exc, "Invalid report parameters.")
+        error.extra["help"] = params_help(view, code, params, error)
+        raise error from exc
+    result = compact_response(full_response, max_rows=max_rows)
+    cut_by_default = result["truncated"] and "max_rows" not in args
+    if cut_by_default and report_kind(report_class) == "list" and getattr(report_class, "total_columns", None):
+        result["rows"] = result["rows"][: site.report_summary_rows]
+    help_lines = run_report_help(site, request, report_class, {**result, "truncated": cut_by_default}, params, order_by)
     return {
-        "report": report_class.get_report_code(),
+        "report": code,
         "title": str(report_class.get_report_title()),
-        **compact_response(full_response, max_rows=max_rows),
+        **result,
+        **({"help": help_lines} if help_lines else {}),
     }
 
 
@@ -394,15 +720,11 @@ class AdminScope:
     def check_computation(self, report_model, column, key, errors) -> None:
         if isinstance(column, dict):
             self.check_path(report_model, column.get("field"), key, errors)
-        elif isinstance(column, str) and column in field_registry.get_all_report_fields_names():
-            pending, seen = [field_registry.get_field_by_name(column)], set()
-            while pending:
-                klass = pending.pop()
-                seen.add(klass)
+        elif isinstance(column, str):
+            for klass in computation_classes(column):
                 own_queryset = getattr(klass, "queryset", None)
                 field_model = klass.report_model or (own_queryset.model if own_queryset is not None else report_model)
                 self.check_path(field_model, klass.calculation_field, key, errors)
-                pending.extend(required for required in klass._get_required_classes() if required not in seen)
 
     def check_spec(self, spec) -> None:
         """Raise ``InvalidParams`` naming each spec key whose field path uses a field an admin hides."""
@@ -449,7 +771,7 @@ def list_dynamic_report_models(site, request, args) -> dict:
     for entry in catalog:
         visible = scope.visible_fields(apps.get_model(entry["identifier"]))
         entry["fields"] = [field for field in entry["fields"] if field["name"] in visible]
-    return {"models": catalog}
+    return {"models": catalog, "spec_schema": SPEC_SCHEMA, "spec_guide": SPEC_GUIDE, "spec_example": SPEC_EXAMPLE}
 
 
 def dynamic_report(site, request, args) -> dict:
