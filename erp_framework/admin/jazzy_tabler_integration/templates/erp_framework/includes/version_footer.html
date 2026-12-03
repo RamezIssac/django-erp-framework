@@ -1,0 +1,26 @@
+{% load i18n jazzy_tabler erp_versions %}
+{% erp_versions as versions %}
+<footer class="footer footer-transparent d-print-none erp-version-footer">
+    <div class="container-fluid">
+        <div class="row text-center align-items-center flex-row-reverse">
+            <div class="col-lg-auto ms-lg-auto">
+                <ul class="list-inline list-inline-dots mb-0 text-secondary">
+                    {% if versions.project %}
+                        <li class="list-inline-item erp-project-version">{% trans "Version" %} <b>{{ versions.project }}</b></li>
+                    {% endif %}
+                    {% for name, version in versions.components %}
+                        <li class="list-inline-item erp-component-version">{{ name }} {{ version }}</li>
+                    {% endfor %}
+                    {% if 'erp_framework.docs'|app_is_installed %}
+                        {% include 'erp_docs/includes/whats_new_link.html' %}
+                    {% endif %}
+                </ul>
+            </div>
+            <div class="col-12 col-lg-auto mt-3 mt-lg-0">
+                <span class="text-secondary">
+                    {% trans 'Copyright' %} &copy; {% now 'Y' %} {{ jazzy_settings.copyright|safe }}. {% trans 'All rights reserved.' %}
+                </span>
+            </div>
+        </div>
+    </div>
+</footer>

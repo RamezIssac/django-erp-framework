@@ -112,6 +112,31 @@ Raw HTML in pages is escaped, never executed.
 Links to sibling pages (``[Sales](sales.md)``) are rewritten to the page
 view; relative image sources are rewritten to the gated asset view.
 
+Release notes (What's new)
+==========================
+
+Pages under a ``whats-new/`` directory are release notes, one page per
+version. The guide shows them together on the What's new page
+(``erp_docs:whats_new``, ``docs/whats-new/``) and lists one "What's new"
+entry in the page list, not each version::
+
+    docs/guide/
+        whats-new/
+            2.1.0.md        # "# 2.1.0" + the changes, in the default language
+            2.0.0.md
+        ar/
+            whats-new/
+                2.1.0.md    # the Arabic notes of 2.1.0
+
+Notes directly in ``whats-new/`` come first, then each subdirectory; within
+each, the newest version comes first (``2.10.0`` before ``2.9.0``). Front-matter
+``perms`` and language subdirectories apply as for any page.
+
+Note: put a component's notes in their own subdirectory (``whats-new/inventory/3.1.0.md``)
+and not next to the project's, because two pages with the same slug shadow each other.
+
+The admin footer links to the What's new page (see :ref:`version_footer`).
+
 Images and other files
 ======================
 
