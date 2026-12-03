@@ -78,6 +78,10 @@ class ProjectVersionTest(SimpleTestCase):
         with self.settings(BASE_DIR=self.base_dir):
             self.assertEqual(versions.get_project_version(), "")
 
+    def test_empty_when_git_cannot_run_in_base_dir(self):
+        with self.settings(BASE_DIR=self.base_dir / "missing"):
+            self.assertEqual(versions.get_project_version(), "")
+
     def test_empty_without_base_dir(self):
         with self.settings(BASE_DIR=None):
             self.assertEqual(versions.get_project_version(), "")

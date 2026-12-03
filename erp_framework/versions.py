@@ -53,8 +53,7 @@ def _read_project_version(base_dir):
             cwd=base_dir,
             capture_output=True,
             text=True,
-            timeout=5,
-            check=True,
+            timeout=5,  # pragma: no mutate
         )
     except (OSError, subprocess.SubprocessError):
         return ""

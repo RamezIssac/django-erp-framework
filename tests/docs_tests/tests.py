@@ -545,6 +545,12 @@ class WhatsNewTest(TestCase):
         positions = [content.index(marker) for marker in markers]
         self.assertEqual(positions, sorted(positions))
 
+    def test_url_and_title(self):
+        from pyquery import PyQuery as pq
+
+        self.assertEqual(reverse("erp_docs:whats_new"), "/docs/whats-new/")
+        self.assertEqual(pq(self.get_whats_new(self.staff))("title").text(), "What's new | User guide")
+
     def test_newest_version_first_then_subdirectories(self):
         content = self.get_whats_new(self.staff)
         self.assert_in_order(content, ["TEN", "NINE", "OLD", "INVENTORY"])
