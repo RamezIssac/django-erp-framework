@@ -28,6 +28,10 @@
     </style>
 
 {% endblock %}
+{% block footer %}
+    {% if not is_popup %}{% include "erp_framework/includes/version_footer.html" %}{% endif %}
+{% endblock %}
+
 {#{% block sidebar %}#}
 {#    {% include 'erp_framework/sidebar.html' %}#}
 {#{% endblock %}#}

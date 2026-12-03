@@ -1,3 +1,4 @@
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -500,3 +501,95 @@ class LanguageSubdirTest(TestCase):
     def test_language_dirs_are_not_pages(self):
         slugs = docs_pages.get_pages()
         self.assertNotIn("ar/guide", slugs)
+
+
+@override_settings(ROOT_URLCONF="docs_tests.urls")
+class WhatsNewTest(TestCase):
+    """Release notes under ``whats-new/`` render together on the What's new page."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff = User.objects.create_user(username="staff-notes", password="x", is_staff=True)
+        cls.privileged = User.objects.create_user(
+            username="privileged-notes", password="x", is_staff=True
+        )
+        cls.privileged.user_permissions.add(
+            Permission.objects.get(
+                codename="view_secretdocument", content_type__app_label="docs_tests"
+            )
+        )
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.source = Path(tmp.name)
+        write_page(self.source, "guide.md", body="# Guide")
+        for version, marker in (("1.9.0", "NINE"), ("1.10.0", "TEN"), ("0.9", "OLD")):
+            write_page(self.source, f"whats-new/{version}.md", body=f"# {version}\n\n{marker}")
+        write_page(self.source, "whats-new/inventory/3.1.0.md", body="# Inventory 3.1.0\n\nINVENTORY")
+        write_page(self.source, "whats-new/2.0.0.md", meta={"perms": [PERM]}, body="# 2.0.0\n\nSECRET")
+        write_page(self.source, "ar/whats-new/1.10.0.md", body="# 1.10.0\n\nعشرة")
+        override = override_settings(ERP_DOCS_SOURCE_DIRS=[str(self.source)])
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def get_whats_new(self, user):
+        """The What's new page as ``user``."""
+        self.client.force_login(user)
+        response = self.client.get(reverse("erp_docs:whats_new"))
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
+
+    def assert_in_order(self, content, markers):
+        """Every marker is in ``content``, in the given order."""
+        positions = [content.index(marker) for marker in markers]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_newest_version_first_then_subdirectories(self):
+        content = self.get_whats_new(self.staff)
+        self.assert_in_order(content, ["TEN", "NINE", "OLD", "INVENTORY"])
+        self.assertNotIn("SECRET", content)
+
+    def test_page_perms_apply_to_release_notes(self):
+        content = self.get_whats_new(self.privileged)
+        self.assert_in_order(content, ["SECRET", "TEN", "NINE", "OLD", "INVENTORY"])
+
+    def test_language_subdir_shadows_a_release_note(self):
+        with translation.override("ar"):
+            content = self.get_whats_new(self.staff)
+        self.assertIn("عشرة", content)
+        self.assertNotIn("TEN", content)
+        self.assertIn("NINE", content)
+        self.assertIn("ما الجديد", content)
+
+    def test_release_notes_have_one_entry_in_the_page_list(self):
+        from pyquery import PyQuery as pq
+
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("erp_docs:page", kwargs={"page_path": "guide"}))
+        nav = pq(response.content)("#erp-docs-navigation .nav-link")
+        self.assertEqual([pq(link).text() for link in nav], ["Guide", "What's new"])
+        self.assertEqual(nav.eq(1).attr("href"), reverse("erp_docs:whats_new"))
+
+    def test_whats_new_entry_is_active_on_its_page(self):
+        from pyquery import PyQuery as pq
+
+        active = pq(self.get_whats_new(self.staff))("#erp-docs-navigation .nav-link.active")
+        self.assertEqual(active.text(), "What's new")
+
+    def test_a_release_note_is_still_a_page(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("erp_docs:page", kwargs={"page_path": "whats-new/1.9.0"}))
+        self.assertContains(response, "NINE")
+
+    def test_empty_state_without_release_notes(self):
+        shutil.rmtree(self.source / "whats-new")
+        shutil.rmtree(self.source / "ar")
+        content = self.get_whats_new(self.staff)
+        self.assertIn("No release notes are available yet.", content)
+        self.assertNotIn("erp-docs-whats-new", content)
+
+    @override_settings(ERP_DOCS_ACCESS_FUNCTION="docs_tests.helpers.deny_all")
+    def test_denied_guide_access_answers_404(self):
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(reverse("erp_docs:whats_new")).status_code, 404)
