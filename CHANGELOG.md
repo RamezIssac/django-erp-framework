@@ -10,16 +10,18 @@ All notable changes to this project are/will be documented in this file.
 - A report whose `report_model` (or `base_model`) is a movements model gets the entity as `base_model`: it shows in the entity's reports group with the entity's URL namespace and view permission.
 - `pre_migrate` drops every `erp_movements_*` view and `post_migrate` recreates them; migrations alter source tables with movements views present on both vendors. Sources not migrated yet are left out and reported. `manage.py rebuild_movement_views [--database] [--sql]` rebuilds or prints them.
 
+### Removed
+- `erp_framework.doc_types.DocType`, `DocTypeRegistry` and `doc_type_registry`. Nothing read the registry, and registering a `DocType` raised. Effects are declared with `doc_type_effects` on the transaction class.
+
+## [1.8.1] - 2026-12-03
 ### Changed
 - `EntityAdmin` no longer sets `list_select_related = True` (deprecated in Django 6.1). The changelist joins the foreign keys named in `list_display`; set `list_select_related` on a subclass whose callables read `owner` or `lastmod_user`.
 - `EntityAdmin.get_actions()` accepts Django 6.1's `action_location` argument.
 - `erp_framework.api` needs django-admin-api-mcp 0.1.0a4 or later, which renamed its import package and app label from `admin_api` to `admin_api_mcp`: settings use `INSTALLED_APPS += ["admin_api_mcp"]` and `admin_api_mcp.middleware.ApiRequestMiddleware`. Install it with the new `api` extra (`django-erp-framework[api]`).
 - MCP dry runs validate only: they run the form, the inlines and `whole_changeform_validation` through the new `EntityAdmin.validate_changeform`, and skip `pre_save`, `post_save` and the `changeform_saved` signal.
 
-### Removed
-- `erp_framework.doc_types.DocType`, `DocTypeRegistry` and `doc_type_registry`. Nothing read the registry, and registering a `DocType` raised. Effects are declared with `doc_type_effects` on the transaction class.
-
 ### Fixed
+- `erp_framework.api` works with the released django-admin-api-mcp 0.1.0: 1.8.0 imported `admin_api` and failed with `ModuleNotFoundError: No module named 'admin_api'`.
 - `erp_framework.reporting` sets `default_auto_field = BigAutoField` to match its migrations: projects on `DEFAULT_AUTO_FIELD = AutoField` no longer get a pending migration for `GroupReportPermission.id` and `UserReportPermission.id`.
 - Report pages, the reversion recover list and the reversion object history fill the `content_title` block: themes that render the page heading only from that block (django-jazzy-tabler) now show the report or page title.
 
