@@ -94,7 +94,28 @@ clone the repo, install the test requirements and run the tests::
     # And for Coverage report
     $ coverage run --include=../* runtests.py [-k]
     $ coverage html
-    
+
+
+Mutation testing
+~~~~~~~~~~~~~~~~
+
+Each pull request runs mutation testing on the Python lines it changes and measures their coverage
+(``scripts/mutate_changed.py``, ``Mutation`` workflow). It posts the mutant counts, the changed-lines
+coverage, up to 40 surviving mutants and the changed lines no test runs to the job summary and a PR
+comment. It is a report: survivors and uncovered lines do not fail the PR. To run the same check
+locally from the repo root::
+
+    $ pip install "mutmut[patch]==2.5.1"
+    $ python scripts/mutate_changed.py origin/develop   # BASE: the branch the PR targets
+    $ mutmut results      # ids of the surviving mutants
+    $ mutmut show <id>    # the diff of one mutant
+
+The report prints at the end and stays in ``comment.md``.
+
+Kill a survivor with a test that asserts the mutated value. When the mutant cannot change behaviour
+(an equivalent mutant), mark the line with ``# pragma: no mutate`` and a short reason::
+
+    closest = get_close_matches(word, choices, n=1)  # pragma: no mutate: only closest[0] is read
 
 For more information on contributing, we honor `Django's guidelines <https://docs.djangoproject.com/en/dev/internals/contributing/writing-code/unit-tests/>`_.
 
