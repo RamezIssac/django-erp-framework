@@ -156,8 +156,8 @@ class ReportTest(BaseTestData, TestCase):
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )
         self.assertEqual(response.status_code, 200)
-        rows = get_rows(response.json())
-        self.assertEqual(rows[0].get("__balance__"), 300, rows[0])
+        rows = {row["name"]: row for row in get_rows(response.json())}
+        self.assertEqual(rows["Client 1"]["__balance__"], 300, rows)
 
     def test_report_page_shows_title_once(self):
         self.client.login(username="super", password="secret")
@@ -176,8 +176,8 @@ class ReportTest(BaseTestData, TestCase):
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )
         self.assertEqual(response.status_code, 200)
-        rows = get_rows(response.json())
-        self.assertEqual(rows[0]["__balance__"], -1800)
+        rows = {row["name"]: row for row in get_rows(response.json())}
+        self.assertEqual(rows["Product 1"]["__balance__"], -1800)
 
     def test_client_client_sales_monthly(self):
         self.client.login(username="super", password="secret")

@@ -20,11 +20,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        db: [sqlite3, postgresql]
+        python-version: ['3.10', '3.12']
         include:
           - python-version: '3.10'
             django-version: '5.2'
           - python-version: '3.12'
             django-version: '6.1'
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
       - uses: actions/checkout@v4
@@ -43,3 +58,8 @@ jobs:
 
       - name: Run tests
         run: python tests/runtests.py --noinput
+        env:
+          DB_BACKEND: ${{ matrix.db }}
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
