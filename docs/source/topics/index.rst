@@ -16,5 +16,6 @@ Topics
    permissions
    in_app_docs
    versions
-   themeing
+   api
+   theming
    roadmap

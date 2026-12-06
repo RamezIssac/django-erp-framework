@@ -11,7 +11,7 @@ Features
 - Widget system to display bits of the reports results or its charts on any page you want.
 - A Dashboard system allowing you to create different dashboards for different users/ cases .
 - Customizable and easily extensible.
-- Django Jazzy Tabler theme ready (& can be used with any django admin theme)
+- Theme-agnostic, with integrations for the django-jazzy-tabler and django-jazzmin admin themes
 - Python 3.10+
 - Django 5.2 / 6.1
 

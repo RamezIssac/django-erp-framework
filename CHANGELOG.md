@@ -12,11 +12,24 @@ All notable changes to this project are/will be documented in this file.
 - `pre_migrate` drops every `erp_movements_*` view and `post_migrate` recreates them; migrations alter source tables with movements views present on both vendors. Sources not migrated yet are left out and reported. `manage.py rebuild_movement_views [--database] [--sql]` rebuilds or prints them.
 - Version footer: with `erp_framework.admin.jazzy_tabler_integration`, the admin footer shows the project version, the registered component versions and a "What's new" link, next to the copyright line. It fills django-jazzy-tabler's `footer` block (`erp_framework/includes/version_footer.html`). The project version comes from `ERP_PROJECT_VERSION`, else a `VERSION` file in `BASE_DIR`, else `git describe --tags --always` in `BASE_DIR`. Packages register with `erp_framework.versions.register(name, version)` from `AppConfig.ready()`; erp_framework registers itself as "ERP Framework".
 - `erp_docs` release notes: pages under `whats-new/` (one per version, per-language subdirectories and `perms` as for any page) render together on the What's new page (`erp_docs:whats_new`), newest version first, with one "What's new" entry in the page list. Arabic translations for the new strings.
+- Install extras for the admin theme: `django-erp-framework[jazzy-tabler]` and `django-erp-framework[jazzmin]` (django-jazzmin 3.0 or later).
+- System check `erp_framework.E011`: a theme integration app (`erp_framework.admin.jazzy_tabler_integration`, `erp_framework.admin.jazzmin_integration`) is installed without its theme app.
 
 ### Changed
 - CI runs the test suite on PostgreSQL 17 next to SQLite. `DB_BACKEND=postgresql` runs it on PostgreSQL locally, with the connection from libpq's `PGHOST`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`.
+- Requires Django 5.2 or later (`setup.cfg` said `django>=3.2`); supported are the current LTS and the latest release, 5.2 and 6.1.
+- The in-app user guide (`erp_framework.docs`) no longer needs django-jazzy-tabler: it renders `erp_docs/themes/jazzy_tabler.html` (the Tabler look) when `jazzy_tabler` is installed, and the theme-neutral `erp_docs/base.html` otherwise. `erp_docs/base.html` gains the `theme_head`, `branding_logo` and `theme_js` blocks; `erp_docs/index.html`, `erp_docs/page.html` and `erp_docs/whats_new.html` extend the `docs_base_template` context variable.
+- The release notes page of the Sphinx documentation is this changelog.
+
+### Deprecated
+- django-jazzy-tabler as a package requirement. It stays in `install_requires` for 1.9 and is removed in 1.10. A project on that theme installs `django-erp-framework[jazzy-tabler]`.
+
+### Fixed
+- Tutorial part 1 failed at its first import ([#46](https://github.com/RamezIssac/django-erp-framework/issues/46)): it now registers on `erp_admin_site` from `erp_framework.sites` and declares `doc_type_effects`. Its code is the `tests/tutorial_tests` app, which the suite runs.
+- Documentation: the admin themes page (`topics/theming`) and the JSON API page are in the table of contents.
 
 ### Removed
+- The unused top-level `requirements.txt`. It listed `pytz`, `simplejson`, `dateutils` and `django-compressor`, dropped in 1.7.0.
 - `erp_framework.doc_types.DocType`, `DocTypeRegistry` and `doc_type_registry`. Nothing read the registry, and registering a `DocType` raised. Effects are declared with `doc_type_effects` on the transaction class.
 
 ## [1.8.1] - 2026-12-03
@@ -96,25 +109,28 @@ All notable changes to this project are/will be documented in this file.
 - Enhanced demo app and documentation
 
 ## [1.5.0] - 2023-05-28
-- A makeover and renaming the project to django-erp-framework.
+- A makeover and renaming the project to django-erp-framework. A breaking release: it is not compatible with earlier versions.
 
 
 ## [1.2.0] - 2020-11-24
 - Update slick_reporting to version >= 0.4
 
 ## [1.1.1]
-# Updated
+### Updated
 - Fixed duplicated `jazzmin` in installed apps in the project skeleton
 
 ## [1.1.0]
-# Updated
+### Updated
 - Fixed issues with documentation and project skeleton.
 
 ## [1.0.0]
-#Added
-- Reporting Engine is moved to its own new package [Slick Reporting](https://github.com/ra-systems/django-slick-reporting).   
+### Added
+- Reporting Engine is moved to its own new package [Slick Reporting](https://github.com/ra-systems/django-slick-reporting).
 - Framework no longer depends Postgres Database specifically.
-- Update underlying AdminLTE Theme to 3.0.5  
+- Update underlying AdminLTE Theme to 3.0.5
+- Dropped the in-house AdminLTE implementation in favor of `django-jazzmin`.
+- Highcharts support, the default charting library.
+- Reorganized documentation.
 
 
 ## [v0.1.1] - 2020-01-12
