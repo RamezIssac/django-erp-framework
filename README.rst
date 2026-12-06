@@ -119,3 +119,11 @@ Kill a survivor with a test that asserts the mutated value. When the mutant cann
 
 For more information on contributing, we honor `Django's guidelines <https://docs.djangoproject.com/en/dev/internals/contributing/writing-code/unit-tests/>`_.
 
+License
+-------
+
+django-erp-framework is licensed under the GNU Affero General Public License, version 3 or later
+(AGPL-3.0-or-later). The full text is in `LICENSE <LICENSE>`_.
+
+Its reporting core, `django-slick-reporting <https://github.com/RamezIssac/django-slick-reporting>`_,
+is licensed under the BSD 3-Clause License.
