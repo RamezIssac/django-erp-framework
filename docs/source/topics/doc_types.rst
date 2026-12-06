@@ -242,15 +242,17 @@ A report on a movements model that sets neither ``doc_type_plus_list`` nor ``doc
 takes them from ``for_entity()`` of the view's entity at each request, and filters the view's
 ``type`` column:
 
-- Every computation column is signed: rows of a plus type add, rows of a minus type subtract, and
-  rows of a type declared ``None`` are left out.
+- The lists apply to every computation column, and rows of a type declared ``None`` are left out.
+- ``__debit__`` sums the plus types and ``__credit__`` the minus types.
+- Other columns (a ``Sum``, a ``Count``, ``__balance__``) compute the plus side minus the minus side
+  from the django-slick-reporting release after 1.5.1. On 1.5.1 they give the plus side, or the
+  negated minus side when the plus side is 0.
 - A side with no type adds 0. A treasury with no minus document has a credit of 0.
 - An entity with no declared effect gets no filter: its columns are plain sums.
 - Lists set on the report replace the derived ones and filter the same ``type`` column.
 
 Note: set ``with_type = False`` on a report of counts or volumes and leave it on for balances,
-because the lists sign every computation column: a count of documents becomes the plus documents
-minus the minus documents.
+because the lists filter every computation column by document type.
 
 The SQL is generated from the models and rebuilt by ``migrate``:
 
