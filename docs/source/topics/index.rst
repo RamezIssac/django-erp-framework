@@ -15,5 +15,6 @@ Topics
    customizing_print
    permissions
    in_app_docs
-   themeing
+   api
+   theming
    roadmap

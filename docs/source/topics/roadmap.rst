@@ -1,20 +1,5 @@
 Road Map
-=========
+========
 
-- Bring back top search
-- Bring back print on page
-- Bring back activity log
-- crosstab charting capabilities
-
-Documentation
---------------
-
-- Document Settings
-
-
-
-Tests:
-------
-
-- Test crosstab on doc_type
-- test timeseries on doctype
+Planned work is tracked as `GitHub issues <https://github.com/RamezIssac/django-erp-framework/issues>`_,
+and what each release shipped is in the :doc:`/release_notes/index`.

@@ -1,5 +1,6 @@
 import mimetypes
 
+from django.apps import apps
 from django.http import FileResponse, Http404
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
@@ -12,6 +13,7 @@ from .pages import find_asset, get_page, read_body
 
 
 def _base_context(request):
+    """The context every guide page shares: admin chrome, page list and the base template for the theme."""
     return {
         **erp_admin_site.each_context(request),
         "docs_title": settings.get_title(),
@@ -19,6 +21,11 @@ def _base_context(request):
             getattr(request, "current_app", "")
         ),
         "pages": access.get_visible_pages(request.user),
+        "docs_base_template": (
+            "erp_docs/themes/jazzy_tabler.html"
+            if apps.is_installed("jazzy_tabler")
+            else "erp_docs/base.html"
+        ),
     }
 
 

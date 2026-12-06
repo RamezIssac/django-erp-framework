@@ -28,7 +28,7 @@ Features
 * Charting capabilities to represent the data in the reports.
 * Widget system to create dashboards and display bits of the reports results and/or its charts on any page you want.
 * Customizable and easily extensible.
-* Django Jazzy Tabler admin theme integration ready to use.
+* Theme-agnostic: integrations for the django-jazzy-tabler and django-jazzmin admin themes, installed as extras.
 * Python 3.10+, Django 5.2 / 6.1
 
 
@@ -38,7 +38,7 @@ Installation
 
 .. code-block:: console
 
-    $ pip install django-erp-framework
+    $ pip install 'django-erp-framework[jazzy-tabler]'
         OR
     $ pip install -e git+https://github.com/RamezIssac/django-erp-framework.git#egg=django-erp-framework@develop
 

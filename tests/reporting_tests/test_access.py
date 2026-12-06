@@ -18,7 +18,8 @@ REPORT_URL_ARGS = ("client", "balances")
 
 
 def grant_view_client(user):
-    user.user_permissions.add(Permission.objects.get(codename="view_client"))
+    permission = Permission.objects.get(codename="view_client", content_type__app_label="reporting_tests")
+    user.user_permissions.add(permission)
 
 
 @override_settings(ROOT_URLCONF="reporting_tests.urls", USE_TZ=False)

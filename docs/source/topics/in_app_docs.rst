@@ -7,12 +7,14 @@ with the code, and can carry per-page permissions.
 
 Guide pages render in their own **standalone layout**: a slim top bar with
 the guide title and a "Back to the application" link, a left sidebar holding
-only the page list, and the page content in the main area. The layout loads
-the same Tabler/Bootstrap 5 assets as the jazzy_tabler admin (including the
-stored light/dark theme mode), honors RTL languages, and collapses the
-sidebar on small screens. A project can brand it by overriding
-``erp_docs/base.html`` blocks (``title``, ``branding``, ``extrastyle``,
-``header``...) or the whole template.
+only the page list, and the page content in the main area. When
+``jazzy_tabler`` is installed, the layout loads the same Tabler/Bootstrap 5
+assets as the jazzy_tabler admin (``erp_docs/themes/jazzy_tabler.html``,
+including the stored light/dark theme mode), honors RTL languages, and
+collapses the sidebar on small screens. Without it, the guide renders in a
+plain theme-neutral layout. A project can brand it by overriding
+``erp_docs/base.html`` blocks (``title``, ``theme_head``, ``branding``, ``branding_logo``,
+``extrastyle``, ``header``, ``theme_js``...) or the whole template.
 
 Setup
 =====

@@ -5,11 +5,14 @@ Getting started
 Installation
 ------------
 
-First, install the ``django-erp-framework`` package from PyPI:
+First, install the ``django-erp-framework`` package from PyPI with the admin theme of your choice
+(see :ref:`theming`):
 
 .. code-block:: console
 
-    $ pip install django-erp-framework
+    $ pip install 'django-erp-framework[jazzy-tabler]'
+
+It supports the current Django LTS and the latest Django release (today 5.2 and 6.1).
 
 
 Usage
@@ -31,20 +34,20 @@ Usage
         'tabular_permissions', # better a permission widget , Optional
 
         'erp_framework',
-        "erp_framework.admin.jazzy_tabler_integration", # if you want to use the jazzy-tabler theme, otherwise remove this line
+        "erp_framework.admin.jazzy_tabler_integration", # the admin theme integration, see "Admin themes"
         'erp_framework.admin',
         'erp_framework.reporting',
         'slick_reporting',
 
-        'jazzy_tabler', # the admin theme, installed with the package
+        'jazzy_tabler', # the admin theme, from the jazzy-tabler extra
         'django.contrib.admin', # comes at the end because the theme is replaced
     }
 
 .. note::
 
-    The legacy `django-jazzmin <https://github.com/RamezIssac/django-jazzmin>`_ theme stays supported as an opt-in
-    integration with no hard dependency: ``pip install django-jazzmin`` yourself and use
-    ``erp_framework.admin.jazzmin_integration`` + ``'jazzmin'`` in place of the jazzy-tabler lines above.
+    For `django-jazzmin <https://pypi.org/project/django-jazzmin/>`_, install
+    ``django-erp-framework[jazzmin]`` and use ``erp_framework.admin.jazzmin_integration`` + ``'jazzmin'`` in
+    place of the jazzy-tabler lines above. :ref:`theming` covers both themes.
 
 
 * Add the following entries to ``MIDDLEWARE``:
@@ -77,7 +80,7 @@ Usage
     }
 
 
-Various other settings are available to configure Django ERP framework's behaviour - see :doc:`/advanced_topics/settings`.
+Various other settings are available to configure Django ERP framework's behaviour - see :doc:`/topics/settings`.
 
 
 URLS configuration
@@ -109,14 +112,10 @@ Running the tests
 -----------------
 
 To run the test suite, first, create and activate a virtual environment. Then
-clone the repo, install the test requirements and run the tests::
+clone the repo, install the test requirements and run the tests from the repo root::
 
-    $ git clone git+git@github.com:RamezIssac/django-erp-framework.git
-    $ cd cd django-erp-framework/tests
-    $ python -m pip install -e ..
-    $ python -m pip install -r requirements/py3.txt
-    $ ./runtests.py
-    # For Coverage report
-    $ coverage run --include=../* runtests.py [-k]
-    $ coverage html
+    $ git clone https://github.com/RamezIssac/django-erp-framework.git
+    $ cd django-erp-framework
+    $ python -m pip install -e . -r tests/requirements.txt
+    $ python tests/runtests.py --noinput
 
