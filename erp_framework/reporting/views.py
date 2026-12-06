@@ -69,7 +69,7 @@ class ReportView(ReportViewBase):
 
         return context
 
-    def get_doc_types_q_filters(self):
+    def get_doc_types_q_filters(self) -> tuple[list[Q], list[Q]]:
         """
         Return the plus and minus filters. On a movements model they filter its ``type`` column by the
         report's lists, or by ``for_entity()`` of the view's entity when the report sets neither list.
