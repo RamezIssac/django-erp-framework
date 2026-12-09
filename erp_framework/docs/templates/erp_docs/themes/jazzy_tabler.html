@@ -1,0 +1,52 @@
+{% extends "erp_docs/base.html" %}
+{% load static jazzy_tabler %}
+{# The guide in the jazzy_tabler admin's look, picked by the docs views when jazzy_tabler is installed. #}
+
+{% block theme_head %}
+    {% get_jazzy_settings request as jazzy_settings %}
+    <script>
+        // Same theme mode as the jazzy_tabler admin: honor the user's stored choice.
+        (function () {
+            var mode = localStorage.getItem('jazzy-theme-mode') || 'light';
+            if (mode === 'auto') {
+                mode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
+            document.documentElement.setAttribute('data-bs-theme', mode);
+        })();
+    </script>
+
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="{% static "vendor/fontawesome-free/css/all.min.css" %}">
+
+    <!-- Tabler CSS (same files the jazzy_tabler admin uses) -->
+    {% if LANGUAGE_BIDI %}
+        <link rel="stylesheet" href="{% static "vendor/tabler/css/tabler.rtl.min.css" %}" id="tabler-css">
+    {% else %}
+        <link rel="stylesheet" href="{% static "vendor/tabler/css/tabler.min.css" %}" id="tabler-css">
+    {% endif %}
+
+    <!-- Django-specific fixes -->
+    <link rel="stylesheet" href="{% static "jazzy_tabler/css/main.css" %}">
+
+    {% if jazzy_settings.custom_css %}
+        <link rel="stylesheet" href="{% static jazzy_settings.custom_css %}">
+    {% endif %}
+
+    {% if jazzy_settings.site_icon %}
+        <link rel="shortcut icon" href="{% static jazzy_settings.site_icon %}" type="image/png">
+        <link rel="icon" href="{% static jazzy_settings.site_icon %}" sizes="32x32" type="image/png">
+    {% endif %}
+{% endblock %}
+
+{% block branding_logo %}
+    {% get_jazzy_settings request as jazzy_settings %}
+    {% if jazzy_settings.site_logo %}
+        <img src="{% static jazzy_settings.site_logo %}" alt="{{ docs_title }}"
+             class="navbar-brand-image {{ jazzy_settings.site_logo_classes }}">
+    {% endif %}
+{% endblock %}
+
+{% block theme_js %}
+    <!-- Tabler JS (includes Bootstrap 5) -->
+    <script src="{% static "vendor/tabler/js/tabler.min.js" %}"></script>
+{% endblock %}

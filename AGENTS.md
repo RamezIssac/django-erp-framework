@@ -19,6 +19,9 @@ When updating this file, preserve this bar for all agents and keep entries conci
 - Report registry/URL namespace is `<base_model_name>/<report_slug>` (commit 717f7ba re-keyed it from app_label; announced in the v1.6.0 CHANGELOG). Test fixtures must reverse/get with the base-model name (`client`, `product`), never `reporting_tests`.
 - With django-slick-reporting >= 1.3: list reports (`group_by=None`) must subclass `ListReportView` (plain `ReportView` returns a single empty totals row), and time-series reports must set `date_field` explicitly.
 
+- Tutorial part 1's code is the `tests/tutorial_tests` app, pulled into `docs/source/tutorial/tutorial_1.rst` with `literalinclude`: edit the app, not the rst.
+- Core templates stay theme-neutral (no `{% load jazzy_tabler %}` / `jazzmin`); theme markup lives in the integration apps or `erp_docs/themes/`. `tests/theme_tests` renders the admin and the guide with `jazzy_tabler` removed.
+
 ## Release
 
 - Version lives only in `erp_framework/__init__.py` (`setup.cfg` reads it via `attr:`).

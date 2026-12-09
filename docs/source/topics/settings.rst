@@ -67,34 +67,7 @@ The function should have this signature.
 
 
 
-Jazzy Tabler settings
-=====================
+Admin theme settings
+====================
 
-`Jazzy Tabler <https://github.com/RamezIssac/django-jazzy-tabler>`_ is a modern responsive theme for the Django
-admin interface, built on Tabler (Bootstrap 5) with light and dark mode. Here is a glimpse of its settings.
-
-To know more head over to the `django-jazzy-tabler package <https://pypi.org/project/django-jazzy-tabler/>`_
-
-
-``JAZZY_SETTINGS``
-.. code-block:: python
-
-    JAZZY_SETTINGS = {
-        "site_title": "ERP Framework",
-        "site_header": "ERP Framework",
-        "site_brand": "ERP Framework System",
-        "welcome_sign": "Welcome",
-        "navigation_expanded": False,
-        "changeform_format": "single",
-    }
-
-    JAZZY_UI_TWEAKS = {
-        "default_theme_mode": "light",  # "light", "dark" or "auto"
-    }
-
-Migrating from django-jazzmin: when ``JAZZY_SETTINGS`` is not defined, jazzy-tabler reads your existing
-``JAZZMIN_SETTINGS`` as a fallback, so your current configuration keeps working. ``JAZZY_UI_TWEAKS`` has no
-such fallback; its keys are new (e.g. ``default_theme_mode``, ``navbar_fixed``) and the old
-``JAZZMIN_UI_TWEAKS`` keys do not apply.
-
-
+The admin theme's own settings (``JAZZY_SETTINGS``, ``JAZZMIN_SETTINGS``) are covered in :ref:`theming`.
