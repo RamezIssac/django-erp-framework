@@ -97,6 +97,14 @@
                                 <span class="nav-link text-secondary">{% trans "No pages available." %}</span>
                             </li>
                         {% endfor %}
+                        {% if has_release_notes %}
+                            <li class="nav-item erp-docs-whats-new">
+                                <a href="{% url 'erp_docs:whats_new' %}"
+                                   class="nav-link{% if request.resolver_match.url_name == 'whats_new' %} active{% endif %}">
+                                    <span class="nav-link-title">{% trans "What's new" %}</span>
+                                </a>
+                            </li>
+                        {% endif %}
                     </ul>
                 </div>
             </div>
