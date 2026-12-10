@@ -329,3 +329,16 @@ msgstr "صلاحية تقرير المجموعة"
 #: reporting/models.py:59
 msgid "Group Report Permissions"
 msgstr "صلاحيات تقرير المجموعة"
+
+#: admin/jazzy_tabler_integration/templates/erp_framework/includes/version_footer.html:9
+msgid "Version"
+msgstr "الإصدار"
+
+#: docs/templates/erp_docs/base.html:104
+#: docs/templates/erp_docs/includes/whats_new_link.html:5 docs/views.py:73
+msgid "What's new"
+msgstr "ما الجديد"
+
+#: docs/templates/erp_docs/whats_new.html:11
+msgid "No release notes are available yet."
+msgstr "لا توجد ملاحظات إصدار بعد."

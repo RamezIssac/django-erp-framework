@@ -3,6 +3,7 @@ import mimetypes
 from django.http import FileResponse, Http404
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 
 from erp_framework.base import app_settings
 from erp_framework.sites import erp_admin_site
@@ -12,13 +13,17 @@ from .pages import find_asset, get_page, read_body
 
 
 def _base_context(request):
+    """Context shared by the guide views: the chrome, and the page list without release notes."""
+    visible = access.get_visible_pages(request.user)
+    pages = [page for page in visible if not page.is_release_note]
     return {
         **erp_admin_site.each_context(request),
         "docs_title": settings.get_title(),
         "admin_base_site_template": app_settings.get_admin_base_template(
             getattr(request, "current_app", "")
         ),
-        "pages": access.get_visible_pages(request.user),
+        "pages": pages,
+        "has_release_notes": len(pages) < len(visible),
     }
 
 
@@ -57,6 +62,22 @@ def page(request, page_path):
     if doc_page is None or not access.user_can_view_page(request.user, doc_page):
         raise Http404
     return _render_page(request, doc_page)
+
+
+def whats_new(request):
+    """The release notes the user may see, on one page, newest version first."""
+    access.check_guide_access(request)
+    context = _base_context(request)
+    context.update(
+        {
+            "title": _("What's new"),
+            "notes": [
+                (note, mark_safe(markdown.render_page(note, read_body(note))))
+                for note in access.get_release_notes(request.user)
+            ],
+        }
+    )
+    return render(request, "erp_docs/whats_new.html", context)
 
 
 def asset(request, asset_path):

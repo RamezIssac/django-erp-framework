@@ -1,0 +1,13 @@
+{% extends "erp_docs/base.html" %}
+{% load i18n %}
+
+{% block docs_content %}
+    {% for note, content in notes %}
+        <section class="erp-docs-release-note">
+            {{ content }}
+        </section>
+        {% if not forloop.last %}<hr>{% endif %}
+    {% empty %}
+        <p class="text-secondary">{% trans "No release notes are available yet." %}</p>
+    {% endfor %}
+{% endblock %}
