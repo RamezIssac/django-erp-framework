@@ -116,7 +116,7 @@ def get_test_modules():
         SUBDIRS_TO_SKIP.append("gis_tests")
 
     for modpath, dirpath in discovery_paths:
-        for f in os.scandir(dirpath):
+        for f in sorted(os.scandir(dirpath), key=lambda entry: entry.name):
             if (
                 "." not in f.name
                 and os.path.basename(f.name) not in SUBDIRS_TO_SKIP
@@ -144,8 +144,9 @@ def setup(verbosity, test_labels, parallel):
         test_labels_set.add(".".join(bits))
 
     if verbosity >= 1:
-        msg = "Testing against ERP framework installed in '%s'" % os.path.dirname(
-            django.__file__
+        msg = "Testing against ERP framework installed in '%s' on %s" % (
+            os.path.dirname(django.__file__),
+            connection.vendor,
         )
         max_parallel = 1  # default_test_processes() if parallel == 0 else parallel
         if max_parallel > 1:
@@ -203,7 +204,6 @@ def setup(verbosity, test_labels, parallel):
         # "auth": None,
         # "contenttypes": None,
         "sessions": None,
-        "reversion": None,
     }
     log_config = copy.deepcopy(DEFAULT_LOGGING)
     # Filter out non-error logging so we don't have to capture it in lots of

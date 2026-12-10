@@ -12,6 +12,9 @@ All notable changes to this project are/will be documented in this file.
 - Version footer: with `erp_framework.admin.jazzy_tabler_integration`, the admin footer shows the project version, the registered component versions and a "What's new" link, next to the copyright line. It fills django-jazzy-tabler's `footer` block (`erp_framework/includes/version_footer.html`). The project version comes from `ERP_PROJECT_VERSION`, else a `VERSION` file in `BASE_DIR`, else `git describe --tags --always` in `BASE_DIR`. Packages register with `erp_framework.versions.register(name, version)` from `AppConfig.ready()`; erp_framework registers itself as "ERP Framework".
 - `erp_docs` release notes: pages under `whats-new/` (one per version, per-language subdirectories and `perms` as for any page) render together on the What's new page (`erp_docs:whats_new`), newest version first, with one "What's new" entry in the page list. Arabic translations for the new strings.
 
+### Changed
+- CI runs the test suite on PostgreSQL 17 next to SQLite. `DB_BACKEND=postgresql` runs it on PostgreSQL locally, with the connection from libpq's `PGHOST`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`.
+
 ### Removed
 - `erp_framework.doc_types.DocType`, `DocTypeRegistry` and `doc_type_registry`. Nothing read the registry, and registering a `DocType` raised. Effects are declared with `doc_type_effects` on the transaction class.
 

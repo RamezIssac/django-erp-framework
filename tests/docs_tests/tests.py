@@ -322,7 +322,8 @@ class DocsViewTest(TestCase):
                     )
                 )
                 self.assertEqual(response.status_code, expected)
-                response.close()
+                if expected == 200:
+                    self.assertEqual(b"".join(response.streaming_content), PNG_BYTES)
 
     def test_asset_view_never_serves_markdown_sources(self):
         self.client.force_login(self.superuser)

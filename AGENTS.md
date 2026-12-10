@@ -14,7 +14,10 @@ When updating this file, preserve this bar for all agents and keep entries conci
 ## Tests
 
 - Run the suite from the repo root: `python tests/runtests.py --noinput`. Deps: `pip install -e . -r tests/requirements.txt`; `pylibmc` needs system `libmemcached-dev` and `pywatchman` is optional — both can be skipped, this suite never touches memcached/watchman.
-- Despite the name, `tests/test_postgres.py` defaults to sqlite (the Postgres block is commented out).
+- `tests/test_postgres.py` runs SQLite by default; `DB_BACKEND=postgresql` switches to PostgreSQL, with the connection from libpq's `PGHOST`/`PGUSER`/`PGPASSWORD`/`PGDATABASE`. CI runs both (`.github/workflows/tests.yml`).
+- Note: give a test app with models a `migrations/` package (`migration_tests` checks it for drift), not an unmigrated app, because PostgreSQL creates its foreign keys to `auth_user` before `auth` has migrated and the test database fails to build.
+- Note: drain `response.streaming_content` in tests to close a `FileResponse`, not `response.close()`, because `close()` fires `request_finished` and drops the PostgreSQL connection inside a `TestCase`.
+- Note: look up report rows by name in asserts, not by position, because a report without `order_by` returns rows in a backend-dependent order.
 - `runtests.py` escalates `RuntimeWarning` to errors, so under Django >= 5 (default `USE_TZ=True`) naive datetimes in test fixtures are fatal. Suite convention: naive-datetime tests opt out per class/method with `@override_settings(USE_TZ=False)` (see `tests/reporting_tests/test_generator.py`); do not flip `USE_TZ` globally — `test_time_series_columns_inclusion` needs it `True`.
 - Report registry/URL namespace is `<base_model_name>/<report_slug>` (commit 717f7ba re-keyed it from app_label; announced in the v1.6.0 CHANGELOG). Test fixtures must reverse/get with the base-model name (`client`, `product`), never `reporting_tests`.
 - With django-slick-reporting >= 1.3: list reports (`group_by=None`) must subclass `ListReportView` (plain `ReportView` returns a single empty totals row), and time-series reports must set `date_field` explicitly.

@@ -1,24 +1,20 @@
-# This is an example test settings file for use with the Django test suite.
+# Test settings. DB_BACKEND=postgresql runs the suite on PostgreSQL (default: sqlite3);
+# libpq reads the connection from PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE.
 import os
 
-# DATABASES = {
-#     'default': {
-#         'ENGINE': 'django.db.backends.postgresql_psycopg2',
-#         'NAME': os.environ['DATABASE_NAME'],
-#         'USER': os.environ['DATABASE_USER'],
-#         'PASSWORD': os.environ.get('DATABASE_PASSWORD', ''),
-#         'HOST': '',
-#         'PORT': '5432',
-#     }
-# }
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 BASE_DIR = os.path.dirname(PROJECT_DIR)
 
+DB_BACKEND = os.environ.get("DB_BACKEND", "sqlite3")
+if DB_BACKEND == "postgresql":
+    DB_NAME = os.environ.get("PGDATABASE", "erp_framework")
+else:
+    DB_NAME = os.path.join(BASE_DIR, "db.sqlite3")
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': os.path.join(BASE_DIR, 'db.sqlite3'),
+    "default": {
+        "ENGINE": f"django.db.backends.{DB_BACKEND}",
+        "NAME": DB_NAME,
     }
 }
 SECRET_KEY = "django_tests_secret_key"

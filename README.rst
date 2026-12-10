@@ -84,10 +84,9 @@ clone the repo, install the test requirements and run the tests::
     $ pip install -e ..
     $ pip install -r requirements.txt
 
-    # 2. Set the test database connection details in the environment
-    $ export DATABASE_NAME=<database name>
-    $ export DATABASE_USER=<database user>
-    $ export DATABASE_PASSWORD=<database password if any>
+    # 2. Optional: run on PostgreSQL (default: SQLite), connection from libpq's PG* variables
+    $ export DB_BACKEND=postgresql
+    $ export PGHOST=localhost PGUSER=<database user> PGPASSWORD=<database password>
 
     # 3. Run the tests
     $ ./runtests.py
