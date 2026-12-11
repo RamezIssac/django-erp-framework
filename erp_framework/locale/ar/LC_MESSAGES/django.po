@@ -342,3 +342,27 @@ msgstr "ما الجديد"
 #: docs/templates/erp_docs/whats_new.html:11
 msgid "No release notes are available yet."
 msgstr "لا توجد ملاحظات إصدار بعد."
+
+#: docs/settings.py:41
+msgid "User guide"
+msgstr "دليل المستخدم"
+
+#: docs/templates/erp_docs/base.html:68
+msgid "Toggle navigation"
+msgstr "تغيير التصفّح"
+
+#: docs/templates/erp_docs/base.html:97
+msgid "No pages available."
+msgstr "لا توجد صفحات متاحة."
+
+#: docs/templates/erp_docs/base.html:121
+msgid "Back to the application"
+msgstr "العودة إلى التطبيق"
+
+#: docs/templates/erp_docs/index.html:8
+msgid "Choose a page from the list to get started."
+msgstr "اختر صفحة من القائمة للبدء."
+
+#: docs/templates/erp_docs/index.html:15
+msgid "No documentation pages are available yet."
+msgstr "لا توجد صفحات توثيق متاحة بعد."

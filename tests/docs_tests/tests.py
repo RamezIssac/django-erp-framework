@@ -8,6 +8,7 @@ from django.contrib.auth.models import Permission
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import translation
+from django.utils.translation import gettext_lazy
 
 from erp_framework.docs import pages as docs_pages
 
@@ -467,6 +468,68 @@ class AdminGuideLinkTest(TestCase):
         self.assertIn('data-bs-navbar-position="vertical"', response.content.decode())
 
 
+@override_settings(ROOT_URLCONF="docs_tests.urls_both_sites")
+class BackLinkBothSitesTest(TestCase):
+    """A project that mounts both admin sites: the back link targets the ERP site."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff = User.objects.create_user(
+            username="staff-both", password="x", is_staff=True
+        )
+
+    def test_back_link_returns_to_the_erp_admin_site(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("erp_docs:index"))
+        self.assertEqual(response.status_code, 200)
+        from pyquery import PyQuery as pq
+
+        self.assertEqual(pq(response.content)("#erp-docs-topbar a.btn").attr("href"), "/")
+
+
+@override_settings(
+    ROOT_URLCONF="docs_tests.urls",
+    ERP_DOCS_SOURCE_DIRS=[],
+    ERP_DOCS_AUTODISCOVER=False,
+)
+class GuideChromeTranslationTest(TestCase):
+    """The guide chrome and its title follow the active language."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff = User.objects.create_user(
+            username="staff-i18n", password="x", is_staff=True
+        )
+
+    def get_index(self, language):
+        """Render the guide index with ``language`` active."""
+        self.client.force_login(self.staff)
+        with translation.override(language):
+            return self.client.get(reverse("erp_docs:index")).content.decode()
+
+    def test_chrome_strings_in_arabic(self):
+        content = self.get_index("ar")
+        for text in (
+            "دليل المستخدم",
+            "العودة إلى التطبيق",
+            "تغيير التصفّح",
+            "لا توجد صفحات متاحة.",
+            "لا توجد صفحات توثيق متاحة بعد.",
+        ):
+            with self.subTest(text=text):
+                self.assertIn(text, content)
+        self.assertNotIn("Back to the application", content)
+
+    @override_settings(ERP_DOCS_TITLE=gettext_lazy("User guide"))
+    def test_lazy_title_follows_the_language(self):
+        from pyquery import PyQuery as pq
+
+        for language, title in (("en", "User guide"), ("ar", "دليل المستخدم")):
+            with self.subTest(language=language):
+                dom = pq(self.get_index(language))
+                self.assertEqual(dom("#erp-docs-topbar .navbar-text").text(), title)
+
+
 class LanguageSubdirTest(TestCase):
     """Resolution honors a per-language subdirectory of a source."""
 
@@ -489,6 +552,12 @@ class LanguageSubdirTest(TestCase):
         with translation.override("en"):
             page = docs_pages.get_page("guide")
             self.assertEqual(page.title, "Using the app")
+
+    def test_english_subdir_serves_english_and_falls_back_to_root(self):
+        write_page(self.module_dir, "en/guide.md", meta={"title": "English guide"})
+        with translation.override("en"):
+            self.assertEqual(docs_pages.get_page("guide").title, "English guide")
+            self.assertEqual(docs_pages.get_page("inventory").title, "Inventory (customized)")
 
     def test_shadowing_spans_languages(self):
         # The client project's page shadows the module page in every
