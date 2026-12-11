@@ -6,7 +6,8 @@ All settings are read lazily from ``django.conf.settings`` so tests can use
 framework.
 
 ``ERP_DOCS_TITLE``
-    Guide title shown in the chrome. Default: ``"User guide"``.
+    Guide title shown in the chrome and the admin navbar link. Default:
+    ``"User guide"``. Use ``gettext_lazy`` for a title per language.
 
 ``ERP_DOCS_SOURCE_DIRS``
     Ordered list of extra directories holding Markdown pages, appended after
