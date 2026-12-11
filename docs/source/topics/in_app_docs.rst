@@ -6,7 +6,9 @@ rendered per request - no build step. Pages live in plain directories, ship
 with the code, and can carry per-page permissions.
 
 Guide pages render in their own **standalone layout**: a slim top bar with
-the guide title and a "Back to the application" link, a left sidebar holding
+the guide title and a "Back to the application" link to the ERP admin site
+index (also when Django's default ``admin.site`` is mounted next to it), a
+left sidebar holding
 only the page list, and the page content in the main area. The layout loads
 the same Tabler/Bootstrap 5 assets as the jazzy_tabler admin (including the
 stored light/dark theme mode), honors RTL languages, and collapses the
@@ -151,7 +153,18 @@ Settings
 ========
 
 ``ERP_DOCS_TITLE``
-    Guide title shown in the chrome. Default: ``"User guide"``.
+    Guide title shown in the chrome and the admin navbar link. Default:
+    ``"User guide"``, translated with the active language. Note: wrap a
+    title per language in ``gettext_lazy`` and not ``gettext``, because
+    ``settings.py`` is evaluated once at startup, before a request activates
+    a language::
+
+        from django.utils.translation import gettext_lazy as _
+
+        ERP_DOCS_TITLE = _("Handbook")
+
+    A custom msgid such as ``"Handbook"`` needs an entry in the project's
+    own message catalog.
 
 ``ERP_DOCS_SOURCE_DIRS``
     Extra source directories, appended after the auto-discovered app
