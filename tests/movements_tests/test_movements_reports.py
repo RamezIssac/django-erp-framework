@@ -1,4 +1,6 @@
 import datetime
+import json
+from contextlib import ExitStack
 from io import StringIO
 from unittest import mock
 
@@ -6,12 +8,12 @@ from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.db import connection
 from django.db.models import Q, Sum
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from slick_reporting.fields import ComputationField
 from slick_reporting.generator import ReportGenerator
 
 from erp_framework import movements
-from erp_framework.doc_types import for_entity
+from erp_framework.doc_types import PLUS, for_entity
 from erp_framework.movements import (
     _migrated_app_configs,
     build_movements_sql,
@@ -50,13 +52,30 @@ def at(day):
 class CustomerBalance(ReportView):
     """The report shape shown in docs/source/topics/doc_types.rst."""
 
-    base_model = Customer
     report_model = CustomerMovements
     group_by = "customer"
     date_field = "date"
-    doc_type_field_name = "type"
-    doc_type_plus_list, doc_type_minus_list = for_entity(Customer)
     columns = ["name", "__debit__", "__credit__"]
+
+
+class TreasuryBalance(ReportView):
+    """A balance over a view whose entity may have one side only."""
+
+    report_model = TreasuryMovements
+    group_by = "treasury"
+    date_field = "date"
+    columns = ["name", "__debit__", "__credit__"]
+
+
+def report_rows(report_class):
+    """Run ``report_class`` through its view as an ajax request and return ``{name: (debit, credit)}``."""
+    request = RequestFactory().get(
+        "/", {"start_date": "2025-01-01", "end_date": "2026-11-21"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+    )
+    request.user = get_user_model().objects.get(username="clerk")
+    data = json.loads(report_class.as_view()(request).content)
+    rows = ReportGenerator.columns_to_rows(data["data"], [c["name"] for c in data["columns"]])
+    return {r["name"]: (r["__debit__"], r["__credit__"]) for r in rows}
 
 
 class MovementsReportTests(TestCase):
@@ -64,7 +83,7 @@ class MovementsReportTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        user = get_user_model().objects.create(username="clerk", is_staff=True)
+        user = get_user_model().objects.create(username="clerk", is_staff=True, is_superuser=True)
         stamp = {"owner": user, "lastmod_user": user}
         cls.acme = Customer.objects.create(name="Acme", **stamp)
         cls.north = Customer.objects.create(name="Northwind", **stamp)
@@ -170,9 +189,48 @@ class MovementsReportTests(TestCase):
         )
 
     def test_documented_report_class_filters_by_the_movement_types(self):
+        """A report on a movements model takes its lists from the declarations, with no list on the class."""
         plus, minus = CustomerBalance().get_doc_types_q_filters()
         self.assertEqual(plus, [Q(type__in=["sale", "serviceinvoice"])])
         self.assertEqual(minus, [Q(type__in=["customerpayment", "salereturn"])])
+
+    def test_report_view_balance_follows_the_declarations(self):
+        """The documented report, run as a request, gives the balance of each customer."""
+        self.assertEqual(report_rows(CustomerBalance), {"Acme": (300, 250), "Northwind": (400, 270)})
+
+    def test_new_declaration_needs_no_report_change(self):
+        """Lists are derived per request: a changed effect reaches the report with no edit to it."""
+        with mock.patch.object(SaleReturn, "doc_type_effects", {"customer": PLUS}):
+            self.assertEqual(report_rows(CustomerBalance)["Northwind"], (420, 250))
+
+    def test_entity_with_one_side_adds_zero_on_the_other(self):
+        """With no minus type declared, credit is 0, not the total of every row in the view."""
+        self.assertEqual(report_rows(TreasuryBalance), {"Till": (540, 15)})
+        with mock.patch.object(CashOut, "doc_type_effects", {"treasury": None}):
+            self.assertEqual(report_rows(TreasuryBalance), {"Till": (540, 0)})
+
+    def test_report_lists_win_over_the_declarations(self):
+        """Lists set on the report replace the derived ones and filter the view's type column."""
+        report = type("SalesOnly", (CustomerBalance,), {"doc_type_plus_list": ["sale"]})
+        self.assertEqual(report_rows(report), {"Acme": (0, 0), "Northwind": (400, 0)})
+        self.assertEqual(report().get_doc_types_q_filters(), ([Q(type__in=["sale"])], [Q(type__in=[])]))
+
+    def test_unsigned_totals_without_declarations_or_with_type(self):
+        """Opting out, or declaring no effect for the entity, keeps the unfiltered totals."""
+        unsigned = {"Acme": (550, 0), "Northwind": (670, 0)}
+        with self.subTest("with_type = False"):
+            report = type("Unsigned", (CustomerBalance,), {"with_type": False})
+            self.assertEqual(report_rows(report), unsigned)
+        with self.subTest("no declared effect"), ExitStack() as stack:
+            for model in (Sale, SaleReturn, CustomerPayment):
+                stack.enter_context(mock.patch.object(model, "doc_type_effects", {"customer": None}))
+            self.assertEqual(CustomerBalance().get_doc_types_q_filters(), ([], []))
+            self.assertEqual(report_rows(CustomerBalance), unsigned)
+
+    def test_report_on_a_transaction_table_derives_nothing(self):
+        """Only movements models derive: a report on one transaction table sets its own lists."""
+        report = type("SingleTable", (ReportView,), {"report_model": Movement, "group_by": "customer"})
+        self.assertEqual(report().get_doc_types_q_filters(), ([], []))
 
     def test_statement_is_an_orm_queryset(self):
         rows = CustomerMovements.objects.filter(customer=self.north).order_by(

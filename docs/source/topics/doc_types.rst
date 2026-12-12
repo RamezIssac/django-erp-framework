@@ -96,8 +96,9 @@ foreign key. Subclasses inherit the declaration: they can add an entry, override
 
 ``for_entity(entity, field_name=None)`` returns ``DocTypes(plus, minus)``: the ``get_doc_type()``
 values of every installed transaction class that moves ``entity`` through ``field_name`` (default:
-the entity's model name). Call it after the models are loaded, for example in a reports module
-imported from ``AppConfig.ready()``.
+the entity's model name). A report on a movements model calls it at each request (see
+`Movements views`_). A report on one transaction table sets its lists itself, with
+``doc_type_field_name = "type"``, from a reports module imported after the models are loaded.
 
 .. code-block:: python
 
@@ -206,7 +207,6 @@ next to the others:
 .. code-block:: python
 
         # sales/reports.py
-        from erp_framework.doc_types import for_entity
         from erp_framework.reporting.registry import register_report_view
         from erp_framework.reporting.views import ReportView
 
@@ -217,9 +217,7 @@ next to the others:
             report_model = CustomerMovements  # sales and payments in one queryset
             group_by = "customer"
             date_field = "date"
-            doc_type_field_name = "type"
-            doc_type_plus_list, doc_type_minus_list = for_entity(Customer)  # sales plus, payments minus
-            columns = ["name", "__debit__", "__credit__"]  # balance = debit - credit
+            columns = ["name", "__debit__", "__credit__"]  # sales plus, payments minus
 
 
         # custom/reports.py
@@ -233,11 +231,28 @@ next to the others:
             report_model = CustomCustomerMovements  # listed under Customer, next to CustomerBalance
             group_by = "customer"
             date_field = "date"
+            with_type = False  # plain sums, not signed by the document types
             columns = [
                 "name",
                 ComputationField.create(Sum, "quantity", name="quantity_sum"),  # items sold + months billed
                 ComputationField.create(Sum, "discount", name="discount_sum"),
             ]
+
+A report on a movements model that sets neither ``doc_type_plus_list`` nor ``doc_type_minus_list``
+takes them from ``for_entity()`` of the view's entity at each request, and filters the view's
+``type`` column:
+
+- The lists apply to every computation column, and rows of a type declared ``None`` are left out.
+- ``__debit__`` sums the plus types and ``__credit__`` the minus types.
+- Other columns (a ``Sum``, a ``Count``, ``__balance__``) compute the plus side minus the minus side
+  from the django-slick-reporting release after 1.5.1. On 1.5.1 they give the plus side, or the
+  negated minus side when the plus side is 0.
+- A side with no type adds 0. A treasury with no minus document has a credit of 0.
+- An entity with no declared effect gets no filter: its columns are plain sums.
+- Lists set on the report replace the derived ones and filter the same ``type`` column.
+
+Note: set ``with_type = False`` on a report of counts or volumes and leave it on for balances,
+because the lists filter every computation column by document type.
 
 The SQL is generated from the models and rebuilt by ``migrate``:
 
@@ -252,8 +267,8 @@ A new transaction class needs no report change. A subclass of a declared class i
 effect. A new table with a foreign key to the entity joins the movements view at the ``migrate`` that
 creates it, and joins the report lists with one ``doc_type_effects`` line.
 
-Note: declare the effect on the new transaction class and not in the report lists, because
-``for_entity()`` derives every report's lists from that one declaration.
+Note: declare the effect on the new transaction class and not in the report lists, because a report
+on a movements model derives its lists from that one declaration.
 
 Movements views support PostgreSQL and SQLite.
 
