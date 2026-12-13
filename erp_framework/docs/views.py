@@ -1,5 +1,6 @@
 import mimetypes
 
+from django.apps import apps
 from django.http import FileResponse, Http404
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
@@ -13,7 +14,7 @@ from .pages import find_asset, get_page, read_body
 
 
 def _base_context(request):
-    """Context shared by the guide views: the chrome, and the page list without release notes."""
+    """Context shared by the guide views: the chrome, the page list without release notes, the theme's base."""
     # `admin:` reverses target the ERP site, also when Django's default admin is mounted too.
     request.current_app = erp_admin_site.name
     visible = access.get_visible_pages(request.user)
@@ -26,6 +27,11 @@ def _base_context(request):
         ),
         "pages": pages,
         "has_release_notes": len(pages) < len(visible),
+        "docs_base_template": (
+            "erp_docs/themes/jazzy_tabler.html"
+            if apps.is_installed("jazzy_tabler")
+            else "erp_docs/base.html"
+        ),
     }
 
 

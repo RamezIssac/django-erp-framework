@@ -1,8 +1,6 @@
-Release Notes
-=============
+.. _release_notes:
 
-.. toctree::
-    :maxdepth: 2
+.. The release notes are CHANGELOG.md at the repo root, the one file the release workflow reads.
 
-    release_1.0.0.rst
-    release_0.1.1.rst
+.. include:: ../../../CHANGELOG.md
+   :parser: myst_parser.sphinx_
