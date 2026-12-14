@@ -542,6 +542,7 @@ class DynamicReportToolTests(BaseTestData, TestCase):
             ("crosstab_field", {**sales, "crosstab_field": "product", "crosstab_columns": ["__total__"]}, ("product",)),
             ("crosstab_columns", {**sales, "crosstab_field": "product", "crosstab_columns": [aggregate]}, ("value",)),
             ("filters", {**sales, "filters": {"product": self.product1.pk}}, ("product",)),
+            ("filters", {**sales, "filters": {"product__in": [self.product1.pk]}}, ("product",)),
         ]
         for key, spec, hidden in cases:
             with self.subTest(key=key):
