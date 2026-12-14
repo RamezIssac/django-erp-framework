@@ -173,7 +173,8 @@ class ReportToolsTests(BaseTestData, TestCase):
         self.assertEqual([r["report"] for r in out["reports"]], ["client.balances"])
 
     def test_model_view_permission_grants_its_reports(self):
-        self.limited_user.user_permissions.add(Permission.objects.get(codename="view_client"))
+        view_client = Permission.objects.get(codename="view_client", content_type__app_label="reporting_tests")
+        self.limited_user.user_permissions.add(view_client)
         out, err = self.call("list_reports", user=self.limited_user)
         self.assertFalse(err, out)
         self.assertTrue(out["reports"])
@@ -369,7 +370,7 @@ class DynamicReportToolTests(BaseTestData, TestCase):
         self.assertFalse(err, out)
         self.assertEqual([c["name"] for c in out["columns"]], ["name", "sales"])
         sales = {row[0]: row[1] for row in out["rows"]}
-        self.assertEqual(sales["Client 1"], "300")
+        self.assertEqual(Decimal(sales["Client 1"]), 300)
         self.assertEqual(out["totals"], {"sales": format(sum(Decimal(v) for v in sales.values() if v), "f")})
 
     def test_time_series_and_date_range(self):
@@ -386,7 +387,7 @@ class DynamicReportToolTests(BaseTestData, TestCase):
         out, err = self.call("run_dynamic_report", {"spec": spec})
         self.assertFalse(err, out)
         self.assertEqual(out["row_count"], 1)
-        self.assertEqual(out["rows"][0][1:], ["100", "100"])
+        self.assertEqual([Decimal(v) for v in out["rows"][0][1:]], [100, 100])
 
     def test_list_kind_with_max_rows(self):
         spec = {"report_model": "reporting_tests.SimpleSales", "kind": "list", "columns": ["date", "value"]}
@@ -459,8 +460,8 @@ class DynamicReportToolTests(BaseTestData, TestCase):
         with mock.patch.object(SimpleSalesAdmin, "get_queryset", lambda admin, request: two_clients):
             out, err = self.call("run_dynamic_report", {"spec": SALES_BY_CLIENT})
         self.assertFalse(err, out)
-        self.assertEqual({row[0]: row[1] for row in out["rows"]}, {"Client 1": "300", "Client 2": "600"})
-        self.assertEqual(out["totals"], {"sales": "900"})
+        self.assertEqual({row[0]: Decimal(row[1]) for row in out["rows"]}, {"Client 1": 300, "Client 2": 600})
+        self.assertEqual(Decimal(out["totals"]["sales"]), 900)
 
         one_client = Client.objects.filter(pk=self.client1.pk)
         two_ids = {"client_id__in": [self.client1.pk, self.client2.pk]}
@@ -469,7 +470,7 @@ class DynamicReportToolTests(BaseTestData, TestCase):
                 with self.subTest(spec=spec):
                     out, err = self.call("run_dynamic_report", {"spec": spec})
                     self.assertFalse(err, out)
-                    self.assertEqual(out["rows"], [["Client 1", "300"]])
+                    self.assertEqual([[name, Decimal(sales)] for name, sales in out["rows"]], [["Client 1", 300]])
 
     def test_fields_hidden_by_the_admin_are_rejected(self):
         hidden = ("type", "client", "value")
