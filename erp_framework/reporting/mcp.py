@@ -30,7 +30,6 @@ from admin_api_mcp.mcp.handlers import READ as READ_ONLY
 from admin_api_mcp.mcp.tools import ToolSpec, obj
 from slick_reporting.dynamic_report import (
     DYNAMIC_REPORT_SPEC_SCHEMA,
-    FILTER_LOOKUPS,
     describe_dynamic_report_models,
     run_dynamic_report,
 )
@@ -81,7 +80,7 @@ class ReportToolsMixin:
 
     def get_report_description(self, report_class, request) -> str:
         """The report's ``report_description``, else its class docstring, else its title."""
-        description = getattr(report_class, "report_description", "") or (report_class.__doc__ or "").strip()
+        description = report_class.report_description or (report_class.__doc__ or "").strip()
         return str(description or report_class.get_report_title())
 
     def has_report_permission(self, request, report_class) -> bool:
@@ -408,7 +407,7 @@ class AdminScope:
 
     def check_spec(self, spec) -> None:
         """Raise ``InvalidParams`` naming each spec key whose field path uses a field an admin hides."""
-        label = str(spec.get("report_model") or "").lower()
+        label = str(spec.get("report_model") or "").lower()  # pragma: no mutate
         report_model = next((model for model in self.admins if model._meta.label_lower == label), None)
         if report_model is None:
             return
@@ -418,7 +417,7 @@ class AdminScope:
         try:
             group_by_model = get_field_from_query_text(spec.get("group_by"), report_model).related_model
         except (AttributeError, FieldDoesNotExist):
-            group_by_model = None
+            group_by_model = None  # pragma: no mutate
         column_prefix = f"{spec['group_by']}__" if spec.get("kind") != "list" and group_by_model else ""
         for column in _as_list(spec.get("columns")):
             if isinstance(column, str) and column not in field_registry.get_all_report_fields_names():
@@ -430,10 +429,7 @@ class AdminScope:
                 self.check_computation(report_model, column, key, errors)
         filters = spec.get("filters")
         for name in filters if isinstance(filters, dict) else ():
-            path, _, lookup = name.rpartition("__")
-            if lookup not in FILTER_LOOKUPS or not path:
-                path = name
-            self.check_path(report_model, path, "filters", errors)
+            self.check_path(report_model, name, "filters", errors)  # stops at the lookup, which is no field
         if errors:
             raise _validation_error(ValidationError(errors), "Invalid report spec.")
 

@@ -151,6 +151,18 @@ class ReportToolsTests(BaseTestData, TestCase):
             out = self.run_report("client.balances", {"client_id": [self.client1.pk]})
         self.assertEqual([row[1] for row in out["rows"]], ["Client 1"])
 
+    def test_param_check_leaves_the_report_form_alone(self):
+        from erp_framework.reporting.mcp import report_view
+
+        form_class = report_view(RequestFactory().get("/"), ClientTotalBalance).get_form_class()
+        one_client = Client.objects.filter(pk=self.client1.pk)
+        with (
+            mock.patch.object(ClientTotalBalance, "form_class", form_class),
+            mock.patch.object(ClientAdmin, "get_queryset", lambda admin, request: one_client),
+        ):
+            self.run_report("client.balances", {"client_id": [self.client1.pk]})
+        self.assertEqual(form_class.base_fields["client_id"].widget.choices.queryset.count(), Client.objects.count())
+
     def test_unknown_report_is_not_found(self):
         out, err = self.call("run_report", {"report": "client.nope"})
         self.assertTrue(err)
@@ -372,6 +384,12 @@ class DynamicReportToolTests(BaseTestData, TestCase):
         sales = {row[0]: row[1] for row in out["rows"]}
         self.assertEqual(Decimal(sales["Client 1"]), 300)
         self.assertEqual(out["totals"], {"sales": format(sum(Decimal(v) for v in sales.values() if v), "f")})
+
+    def test_unknown_time_series_column_is_invalid(self):
+        spec = {**SALES_BY_CLIENT, "date_field": "date", "time_series_pattern": "monthly", "time_series_columns": ["nope"]}
+        out, err = self.call("run_dynamic_report", {"spec": spec})
+        self.assertTrue(err, out)
+        self.assertEqual(out["error"], "invalid_params")
 
     def test_time_series_and_date_range(self):
         spec = {
