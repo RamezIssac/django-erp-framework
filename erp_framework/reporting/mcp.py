@@ -225,6 +225,7 @@ def model_label(model) -> str | None:
 
 
 def model_name(model) -> str | None:
+    """The model's verbose name, or None."""
     return str(model._meta.verbose_name) if model is not None else None
 
 
