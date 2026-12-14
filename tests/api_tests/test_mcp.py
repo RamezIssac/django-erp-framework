@@ -126,7 +126,7 @@ class ErpMcpTests(TestCase):
 
     @unittest.skipUnless(HAS_MCP_SDK, "needs the MCP SDK (django-admin-api-mcp)")
     def test_http_endpoint(self):
-        from admin_api.models import ApiToken
+        from admin_api_mcp.models import ApiToken
 
         _, raw = ApiToken.objects.create_token(self.user, "mcp", kind="mcp")
         body = {

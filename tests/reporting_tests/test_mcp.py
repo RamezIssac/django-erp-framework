@@ -18,7 +18,7 @@ from .models import Client, Product, RushOrder, SimpleSales
 from .reports import ClientDetailedStatement, ClientTotalBalance
 from .tests import BaseTestData, year
 
-HAS_ADMIN_API = importlib.util.find_spec("admin_api") is not None
+HAS_ADMIN_API = importlib.util.find_spec("admin_api_mcp") is not None
 PRODUCT_TOKEN = type("Token", (), {"scopes": ["reporting_tests.product:view"], "prefix": "t"})()
 
 

@@ -87,12 +87,12 @@ ALWAYS_MIDDLEWARE = [
 ]
 
 # django-admin-api-mcp (optional): JSON API over the erp admin site, tested in api_tests.
-HAS_ADMIN_API = importlib.util.find_spec("admin_api") is not None
+HAS_ADMIN_API = importlib.util.find_spec("admin_api_mcp") is not None
 if not HAS_ADMIN_API:
     SUBDIRS_TO_SKIP.append("api_tests")
 else:
-    ALWAYS_INSTALLED_APPS.append("admin_api")
-    ALWAYS_MIDDLEWARE.append("admin_api.middleware.ApiRequestMiddleware")
+    ALWAYS_INSTALLED_APPS.append("admin_api_mcp")
+    ALWAYS_MIDDLEWARE.append("admin_api_mcp.middleware.ApiRequestMiddleware")
 
 # Need to add the associated contrib app to INSTALLED_APPS in some cases to
 # avoid "RuntimeError: Model class X doesn't declare an explicit app_label

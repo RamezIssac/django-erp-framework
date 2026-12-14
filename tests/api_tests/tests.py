@@ -170,7 +170,7 @@ class ErpApiTests(TestCase):
     def test_token_auth_against_erp_site(self):
         from django.test import Client as HttpClient
 
-        from admin_api.models import ApiToken
+        from admin_api_mcp.models import ApiToken
 
         _, raw = ApiToken.objects.create_token(self.user, "ci")
         resp = HttpClient(enforce_csrf_checks=True).post(
@@ -183,7 +183,7 @@ class ErpApiTests(TestCase):
         self.assertEqual(Order.objects.get(slug="9").owner, self.user)
 
     def test_token_admin_on_erp_site(self):
-        self.assertEqual(self.client.get("/admin/admin_api/apitoken/").status_code, 200)
+        self.assertEqual(self.client.get("/admin/admin_api_mcp/apitoken/").status_code, 200)
 
     def test_registry_lists_erp_models(self):
         status, body = self.api("get", "/api/v1/")
