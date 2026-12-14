@@ -676,7 +676,7 @@ class EntityListRowsTests(BaseTestData, TestCase):
     def test_api_list_rows_carry_the_name(self):
         out, err = self.call("list_objects", {"model": "reporting_tests.client"})
         self.assertFalse(err, out)
-        self.assertEqual(out["columns"], ["pk", "name", "slug", "notes"])
+        self.assertEqual(out["columns"], ["id", "name", "slug", "notes"])
         self.assertIn("Client 1", {row[1] for row in out["rows"]})
 
     def test_html_changelist_keeps_the_title_column(self):
