@@ -679,6 +679,18 @@ class EntityListRowsTests(BaseTestData, TestCase):
         self.assertEqual(out["columns"], ["id", "name", "slug", "notes"])
         self.assertIn("Client 1", {row[1] for row in out["rows"]})
 
+    def test_api_list_rows_keep_the_title_without_a_name_field(self):
+        from erp_framework.admin.admin import EntityAdmin
+        from erp_framework.sites import erp_admin_site
+
+        from .models import Order
+
+        request = RequestFactory().get("/")
+        request.user, request.is_api = self.user, True
+        list_display = EntityAdmin(Order, erp_admin_site).get_list_display(request)
+        self.assertIn("get_enhanced_obj_title", list_display)
+        self.assertNotIn("name", list_display)
+
     def test_html_changelist_keeps_the_title_column(self):
         from erp_framework.sites import erp_admin_site
 
