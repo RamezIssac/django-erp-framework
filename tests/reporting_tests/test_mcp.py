@@ -163,6 +163,12 @@ class ReportToolsTests(BaseTestData, TestCase):
             self.run_report("client.balances", {"client_id": [self.client1.pk]})
         self.assertEqual(form_class.base_fields["client_id"].widget.choices.queryset.count(), Client.objects.count())
 
+    def test_report_permission_denied_is_permission_denied(self):
+        with mock.patch.object(ClientTotalBalance, "run", side_effect=PermissionDenied("slick says no")):
+            out, err = self.call("run_report", {"report": "client.balances"})
+        self.assertTrue(err, out)
+        self.assertEqual(out["error"], "permission_denied")
+
     def test_unknown_report_is_not_found(self):
         out, err = self.call("run_report", {"report": "client.nope"})
         self.assertTrue(err)
