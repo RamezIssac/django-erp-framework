@@ -33,16 +33,16 @@ from django.core.exceptions import (
 )
 from django.utils.translation import gettext
 
-from admin_api import scopes
-from admin_api.changelist import get_columns
-from admin_api.detail import detail_fields
-from admin_api.custom_views import InvalidParams
-from admin_api.errors import NotFound, PermissionDeniedError
-from admin_api.jsonschema import form_object_schema
-from admin_api.mcp.resolve import is_excluded
-from admin_api.mcp.sites import DEFAULT_INSTRUCTIONS
-from admin_api.mcp.handlers import READ as READ_ONLY
-from admin_api.mcp.tools import ToolSpec, obj
+from admin_api_mcp import scopes
+from admin_api_mcp.changelist import get_columns
+from admin_api_mcp.detail import detail_fields
+from admin_api_mcp.custom_views import InvalidParams
+from admin_api_mcp.errors import NotFound, PermissionDeniedError
+from admin_api_mcp.jsonschema import form_object_schema
+from admin_api_mcp.mcp.resolve import is_excluded
+from admin_api_mcp.mcp.sites import DEFAULT_INSTRUCTIONS
+from admin_api_mcp.mcp.handlers import READ as READ_ONLY
+from admin_api_mcp.mcp.tools import ToolSpec, obj
 from slick_reporting.dynamic_report import (
     DYNAMIC_REPORT_SPEC_SCHEMA,
     FILTER_LOOKUPS,

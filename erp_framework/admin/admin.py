@@ -61,7 +61,7 @@ changeform_saved = Signal()
 class ChangeformResult:
     """Outcome of :meth:`EntityAdmin.process_changeform`.
 
-    Same attributes as ``admin_api.writes.ChangeformResult`` so the JSON API
+    Same attributes as ``admin_api_mcp.writes.ChangeformResult`` so the JSON API
     (django-admin-api-mcp) can run the very same pipeline as the HTML change form.
     """
 
