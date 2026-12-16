@@ -33,19 +33,22 @@ from django.core.exceptions import (
 )
 from django.utils.translation import gettext
 
-from admin_api import scopes
-from admin_api.changelist import get_columns
-from admin_api.detail import detail_fields
-from admin_api.custom_views import InvalidParams
-from admin_api.errors import NotFound, PermissionDeniedError
-from admin_api.jsonschema import form_object_schema
-from admin_api.mcp.resolve import is_excluded
-from admin_api.mcp.sites import DEFAULT_INSTRUCTIONS
-from admin_api.mcp.handlers import READ as READ_ONLY
-from admin_api.mcp.tools import ToolSpec, obj
+from admin_api_mcp import scopes
+from admin_api_mcp.changelist import get_columns
+from admin_api_mcp.detail import detail_fields
+from admin_api_mcp.custom_views import InvalidParams
+from admin_api_mcp.errors import NotFound, PermissionDeniedError
+from admin_api_mcp.jsonschema import form_object_schema
+from admin_api_mcp.mcp.resolve import is_excluded
+from admin_api_mcp.mcp.sites import DEFAULT_INSTRUCTIONS
+from admin_api_mcp.mcp.handlers import READ as READ_ONLY
+from admin_api_mcp.mcp.tools import ToolSpec, obj
 from slick_reporting.dynamic_report import (
     DYNAMIC_REPORT_SPEC_SCHEMA,
     FILTER_LOOKUPS,
+    MAX_COMPUTED_COLUMNS,
+    MAX_CROSSTAB_IDS,
+    MAX_TIME_SERIES_PERIODS,
     REPORTABLE_METHODS,
     TIME_SERIES_DELTAS,
     describe_dynamic_report_models,
@@ -76,12 +79,16 @@ what the report leaves out."""
 
 # Catalog detail levels, richest first: run_report's description uses the first that fits.
 # {dates} is DEFAULT_DATES with the date range most reports share; a line names its own only when it differs.
+CATALOG_INTRO = "Reports you may run, each under its 'namespace.' line (code = namespace.name; "
+BALANCE_MARK = "balance = includes all before start_date"
 CATALOG_HEADERS = {
-    "questions": "Reports you may run (code: question|shape|params|order_by key=label|"
-    "balance = includes all before start_date).{dates}",
-    "short": "Reports you may run (code: question|shape|params|order_by keys).{dates}",
-    "params": "Reports you may run (code|shape|params|order_by keys; list_reports has the questions).{dates}",
-    "codes": "Reports you may run (codes; list_reports has questions, params and order_by keys):",
+    "questions": f"{CATALOG_INTRO}name: question|shape|params|order_by key=label|{BALANCE_MARK}).{{dates}}",
+    "short": f"{CATALOG_INTRO}name: question|shape|params|order_by keys|{BALANCE_MARK}).{{dates}}",
+    "brief": f"{CATALOG_INTRO}name: question|shape|params|{BALANCE_MARK}; list_reports has the order_by keys)."
+    "{dates}",
+    "params": f"{CATALOG_INTRO}name|shape|params|order_by keys|{BALANCE_MARK}; list_reports has the questions)."
+    "{dates}",
+    "codes": f"{CATALOG_INTRO}name|{BALANCE_MARK}; list_reports has questions, params and order_by keys):",
 }
 DEFAULT_DATES = " Without start_date/end_date a report covers {dates}; any other window works."
 
@@ -103,22 +110,12 @@ SPEC_GUIDE = (
     "crosstab_field with crosstab_columns (both lists of {method, field, name}), "
     "filters {'<field path>__<lookup>': value}."
 )
-SALES = {"method": "Sum", "field": "value", "name": "sales"}
-SPEC_EXAMPLE = {
-    "report_model": "store.salesline",
-    "group_by": "client",
-    "columns": ["name", SALES],
-    "date_field": "date",
-    "start_date": "2026-01-01",
-    "end_date": "2026-03-31",
-    "time_series_pattern": "monthly",
-    "time_series_columns": [SALES],
-}
+# spec_example() appends an example over a kind of record the user may read.
 RUN_DYNAMIC_REPORT_DESCRIPTION = (
     "Run an ad-hoc report spec when no registered report fits. Returns the same shape as run_report; with "
     "group_by, each row starts with its group's label. order_by takes a column name, '-name' for highest "
     "first. A top N or 'which X' is an aggregate by X with order_by and max_rows N, not a list. "
-    f"Spec: {SPEC_GUIDE} Example: {json.dumps(SPEC_EXAMPLE)}"
+    f"Spec: {SPEC_GUIDE}"
 )
 # Dynamic catalog detail levels, richest first: run_dynamic_report's description uses the first that fits.
 DYNAMIC_CATALOG_HEADERS = {
@@ -126,6 +123,8 @@ DYNAMIC_CATALOG_HEADERS = {
     "> relation to):",
     "reportable": "Kinds of record you may report on (report_model (name): number #, date @ and relation > fields"
     "|description):",
+    "fields_only": "Kinds of record you may report on (report_model (name): fields; # number, @ date, "
+    "> relation to; list_dynamic_report_models has their descriptions):",
     "models": "Kinds of record you may report on (report_model (name)|description; list_dynamic_report_models "
     "has their fields):",
     "names": "Kinds of record you may report on (list_dynamic_report_models has their fields and descriptions):",
@@ -157,6 +156,8 @@ class ReportToolsMixin:
     report_catalog_max = 40
     # Claude Code keeps 4,096 characters of a tool description (16,384 once loaded through tool search).
     report_tool_description_max_chars = 4096
+    # The currency of money amounts, e.g. "EUR": report results name it under 'currency'.
+    report_currency = None
     instructions = DEFAULT_INSTRUCTIONS + REPORT_INSTRUCTIONS
 
     # --- policy hooks (override in a subclass) -------------------------------------------------
@@ -211,16 +212,24 @@ class ReportToolsMixin:
             entry["dates"] = None if entry["dates"] == dates else entry["dates"]
         window = "" if dates == "all" else DEFAULT_DATES.format(dates=dates)
         headers = {detail: header.format(dates=window) for detail, header in CATALOG_HEADERS.items()}
-        return fit_catalog(headers, catalog_line, entries, room)
+        return fit_catalog(headers, lambda detail: catalog_lines(entries, detail), room)
 
-    def get_dynamic_report_catalog(self, request, room: int) -> str:
-        """The kinds of record and fields ``request``'s user may put in a dynamic report spec, at the richest
-        ``DYNAMIC_CATALOG_HEADERS`` level that fits in ``room`` characters; empty without a user, models or fit."""
-        if not getattr(getattr(request, "user", None), "is_authenticated", False):
-            return ""
-        with self.translation_override(request):
-            models = list_dynamic_report_models(self, request, {})["models"]
-        return fit_catalog(DYNAMIC_CATALOG_HEADERS, dynamic_catalog_line, models, room) if models else ""
+    def get_dynamic_report_description(self, request) -> str:
+        """run_dynamic_report's description for ``request``'s user: the spec grammar, an example over a kind of
+        record they may read and those kinds at the richest ``DYNAMIC_CATALOG_HEADERS`` level that fits."""
+        models = []
+        if getattr(getattr(request, "user", None), "is_authenticated", False):  # pragma: no mutate
+            with self.translation_override(request):
+                models = list_dynamic_report_models(self, request, {})["models"]  # pragma: no mutate
+        example = spec_example(models)
+        description = RUN_DYNAMIC_REPORT_DESCRIPTION + (f" Example: {json.dumps(example)}" if example else "")
+        room = self.report_tool_description_max_chars - len(description) - 2
+        catalog = fit_catalog(
+            DYNAMIC_CATALOG_HEADERS, lambda detail: [dynamic_catalog_line(entry, detail) for entry in models], room
+        )
+        if not (models and catalog):
+            return f"{description} list_dynamic_report_models gives the kinds of record."
+        return f"{description}\n\n{catalog}"
 
     # --- registry ------------------------------------------------------------------------------
     def get_reports(self, request, code=None) -> list:
@@ -234,6 +243,9 @@ class ReportToolsMixin:
         if reports:
             return reports[0]
         codes = [report_class.get_report_code() for report_class in self.get_reports(request)]
+        named = [found for found in codes if found.rpartition(".")[2] == code]
+        if len(named) == 1:
+            return self.get_reports(request, named[0])[0]
         closest = difflib.get_close_matches(code, codes, n=1)
         help_line = (
             gettext("Closest report: run_report(report='%(code)s').") % {"code": closest[0]}
@@ -257,8 +269,6 @@ class ReportToolsMixin:
     def get_report_tools(self, request=None) -> list:
         room = self.report_tool_description_max_chars - len(RUN_REPORT_DESCRIPTION) - 2
         catalog = self.get_report_catalog(request, room)
-        dynamic_room = self.report_tool_description_max_chars - len(RUN_DYNAMIC_REPORT_DESCRIPTION) - 2
-        dynamic_catalog = self.get_dynamic_report_catalog(request, dynamic_room)
         max_rows = {
             "type": "integer",
             "minimum": 1,
@@ -330,9 +340,7 @@ class ReportToolsMixin:
             ToolSpec(
                 name="run_dynamic_report",
                 title="Create and run a report",
-                description=f"{RUN_DYNAMIC_REPORT_DESCRIPTION}\n\n{dynamic_catalog}"
-                if dynamic_catalog
-                else f"{RUN_DYNAMIC_REPORT_DESCRIPTION} list_dynamic_report_models gives the kinds of record.",
+                description=self.get_dynamic_report_description(request),
                 input_schema=obj(
                     {
                         "spec": {"type": "object", "description": "The report spec ('spec_schema')."},
@@ -402,12 +410,13 @@ def all_columns(report_class) -> list:
     ]
 
 
-def is_balance_report(report_class) -> bool:
-    return any(
-        issubclass(klass, FirstBalanceField)
+def balance_columns(report_class) -> list:
+    """The report's columns that count everything before start_date: a first balance or one built on it."""
+    return [
+        column
         for column in all_columns(report_class)
-        for klass in computation_classes(column)
-    )
+        if any(issubclass(klass, FirstBalanceField) for klass in computation_classes(column))
+    ]
 
 
 def record_params(site, view) -> dict:
@@ -442,11 +451,11 @@ def report_view(request, report_class):
 
 
 def report_shape(report_class) -> str:
-    """The catalog's shape of the report's rows: 'list', else 'by <group_by>' in words ('by service category'),
-    'x <crosstab_field>' and the time series pattern."""
+    """The catalog's shape of the report's rows: 'list', else 'by <last field of group_by>' in words
+    ('by service category'), 'x <crosstab_field>' and the time series pattern."""
     kind = report_kind(report_class)
     parts = [
-        f"by {report_class.group_by.replace('__', ' ')}" if report_class.group_by else "",
+        f"by {report_class.group_by.rpartition('__')[2].replace('_', ' ')}" if report_class.group_by else "",
         f"x {report_class.crosstab_field}" if report_class.crosstab_field else "",
         str(report_class.time_series_pattern or ("series" if kind == "series" else "")),
     ]
@@ -489,9 +498,9 @@ def parse_columns(report_class, columns) -> list | None:
     return [column for column in parsed if column["name"] != "__index__"]
 
 
-def column_labels(report_class) -> list:
-    """The labels of the report's columns, time series columns and crosstab columns."""
-    columns = all_columns(report_class)
+def column_labels(report_class, columns=None) -> list:
+    """The labels of ``columns``, by default the report's columns, time series columns and crosstab columns."""
+    columns = all_columns(report_class) if columns is None else columns
     parsed = parse_columns(report_class, columns)
     if parsed is None:
         return [column_name(column) for column in columns]
@@ -523,7 +532,7 @@ ENTRY_FIELDS = {
     "dates": lambda site, request, report_class: default_dates(request, report_class),
     "date_filter": lambda site, request, report_class: bool(report_class.date_field),
     "params": lambda site, request, report_class: record_params(site, report_view(request, report_class)),
-    "balance": lambda site, request, report_class: is_balance_report(report_class),
+    "balance": lambda site, request, report_class: bool(balance_columns(report_class)),
     "columns": lambda site, request, report_class: column_labels(report_class),
     "order_by": lambda site, request, report_class: order_columns(report_class),
 }
@@ -532,25 +541,38 @@ ENTRY_FIELDS = {
 def catalog_line(entry, detail="questions") -> str:
     """The report's catalog line at ``detail``, one of ``CATALOG_HEADERS``: enough for a plain run. Its
     ``dates`` are None when the header names them."""
+    balance = ["balance"] if entry["balance"] else []
     if detail == "codes":
-        return entry["report"]
+        return "|".join([entry["report"], *balance])
     parts = [entry["report"]]
-    if detail in ("questions", "short"):
+    if detail in ("questions", "short", "brief"):
         text = entry["description"] if detail == "questions" else entry["question"]
         parts = [f"{entry['report']}: {' '.join(text.split())}"]
     parts.append(entry["shape"])
     if entry["params"]:
         parts.append(", ".join(entry["params"]))
-    if entry["order_by"]:
+    if entry["order_by"] and detail != "brief":
         keys = entry["order_by"].items() if detail == "questions" else ((key, None) for key in entry["order_by"])
         parts.append("order_by " + ", ".join(key if label is None else f"{key}={label}" for key, label in keys))
-    elif entry["shape"] != "list":
+    elif entry["shape"] != "list" and detail != "brief":
         parts.append("no order_by")
-    if detail == "questions" and entry["balance"]:
-        parts.append("balance")
+    parts += balance
     if entry["dates"]:
         parts.append(f"dates {entry['dates']}")
     return "|".join(parts)
+
+
+def catalog_lines(entries, detail) -> list:
+    """The catalog at ``detail``: each namespace once on a 'namespace.' line, then its reports by name."""
+    groups = {}
+    for entry in entries:
+        namespace, _, name = entry["report"].rpartition(".")
+        groups.setdefault(namespace, []).append(catalog_line({**entry, "report": name}, detail))
+    return [
+        line
+        for namespace, lines in sorted(groups.items(), key=lambda group: bool(group[0]))
+        for line in ([f"{namespace}."] if namespace else []) + lines
+    ]
 
 
 def dynamic_catalog_line(entry, detail) -> str:
@@ -561,22 +583,50 @@ def dynamic_catalog_line(entry, detail) -> str:
         line += f" ({entry['verbose_name']})"
     if detail == "names":
         return line
-    names = []
-    if detail in ("fields", "reportable"):
-        for field in entry["fields"]:
-            relation = f">{field['related_model']}" if field["is_relation"] else ""
-            mark = "#" if field["is_numeric"] else "@" if field["is_date"] else relation
-            if detail == "fields" or mark:
-                names.append(field["name"] + mark)
+    marks = {
+        field["name"]: "#" if field["is_numeric"] else "@" if field["is_date"] else ">" * field["is_relation"]
+        for field in entry["fields"]
+    }
+    relations = {field["name"]: field.get("related_model", "") for field in entry["fields"]}
+    names = [
+        name + mark + relations[name] * (mark == ">")
+        for name, mark in marks.items()
+        if detail in ("fields", "fields_only") or (mark and detail == "reportable")
+    ]
     line = f"{line}: {', '.join(names)}" if names else line
-    description = entry.get("description")
+    description = entry.get("description") if detail != "fields_only" else None
     return f"{line}|{' '.join(description.split())}" if description else line
 
 
-def fit_catalog(headers, line, entries, room) -> str:
-    """The first of ``headers`` (richest first) whose catalog of ``line(entry, detail)`` fits in ``room``, else ""."""
+def spec_example(models) -> dict | None:
+    """An example spec over the first of ``models`` (list_dynamic_report_models entries) with a number field, a
+    date field and a relation to another of them; None without one."""
+    readable = {entry["identifier"] for entry in models}
+    for entry in models:
+        fields = [field for field in entry["fields"] if "AutoField" not in field["type"]]
+        number = next((f["name"] for f in fields if f["is_numeric"] and not f["is_relation"]), None)
+        date = next((f["name"] for f in fields if f["is_date"]), None)
+        relation = next((f["name"] for f in fields if f.get("related_model") in readable), None)
+        if number and date and relation:
+            total = {"method": "Sum", "field": number, "name": "total"}
+            year = datetime.date.today().year
+            return {
+                "report_model": entry["identifier"],
+                "group_by": relation,
+                "columns": [total],
+                "date_field": date,
+                "start_date": f"{year}-01-01",
+                "end_date": f"{year}-03-31",
+                "time_series_pattern": "monthly",
+                "time_series_columns": [total],
+            }
+    return None
+
+
+def fit_catalog(headers, lines, room) -> str:
+    """The first of ``headers`` (richest first) whose catalog of ``lines(detail)`` fits in ``room``, else ""."""
     for detail, header in headers.items():
-        catalog = "\n".join([header, *(line(entry, detail) for entry in entries)])
+        catalog = "\n".join([header, *lines(detail)])
         if len(catalog) <= room:
             return catalog
     return ""
@@ -644,9 +694,10 @@ def describe_report(site, request, args) -> dict:
     }
 
 
-def check_related_params(site, request, report_class, params) -> None:
-    """Raise ``InvalidParams`` when a foreign-key param names a row its model admin hides from the user."""
-    errors = {}
+def check_related_params(site, request, report_class, params) -> dict:
+    """``{param: labels}`` of the records the foreign-key params pick; raises ``InvalidParams`` when one names a
+    row its model admin hides from the user."""
+    errors, labels = {}, {}
     for name, field in report_view(request, report_class).get_form_class().base_fields.items():
         if name not in params or not isinstance(field, forms.ModelChoiceField):
             continue
@@ -657,11 +708,16 @@ def check_related_params(site, request, report_class, params) -> None:
         visible_field = copy.deepcopy(field)
         visible_field.queryset = model_admin.get_queryset(request)
         try:
-            visible_field.clean(params[name])
+            picked = visible_field.clean(params[name])
         except ValidationError as exc:
             errors[name] = exc.error_list
+            continue
+        records = picked if isinstance(field, forms.ModelMultipleChoiceField) else filter(None, [picked])
+        if names := [str(record) for record in records]:
+            labels[name] = names
     if errors:
         raise _validation_error(ValidationError(errors), "Invalid report parameters.")
+    return labels
 
 
 def fixed_call(code, **args) -> str:
@@ -669,20 +725,52 @@ def fixed_call(code, **args) -> str:
     return "run_report(" + ", ".join(f"{name}={value!r}" for name, value in {"report": code, **args}.items()) + ")"
 
 
-def params_help(view, code, params, error: InvalidParams) -> list:
-    """``help`` for refused params: the closest name for an unknown one, the ID list shape for a bad ID."""
+def record_name(param) -> str:
+    """The kind of record a param name stands for: 'client' for 'client_id', 'clients' and 'client_ids'."""
+    return param.lower().removesuffix("s").removesuffix("_id").removesuffix("s")
+
+
+def is_ids(value) -> bool:
+    """Whether ``value`` is an ID or a list of IDs (whole numbers, also as text)."""
+    values = value if isinstance(value, list) else [value]
+    return bool(values) and all(not isinstance(v, bool) and str(v).isdigit() for v in values)
+
+
+ID_LIST = ["<id from resolve_entities>"]
+
+
+def renamed_param(name, value, known, record) -> dict | None:
+    """``{param: value}`` under the closest of the ``known`` params, None without one or when it picks another
+    kind of record than ``name``; a value that is no ID becomes ``ID_LIST`` for a ``record`` param."""
+    closest = next(iter(difflib.get_close_matches(name, known)), None)
+    if closest not in record:
+        return {closest: value} if closest else None
+    if record_name(closest) != record_name(name):
+        return None
+    return {closest: value if is_ids(value) else ID_LIST}
+
+
+def params_help(site, view, code, params, error: InvalidParams) -> list:
+    """``help`` for refused params: the call under the param's right name for an unknown one (else the report's
+    params), the ID list shape for a bad ID, the format for a bad date."""
     form_fields = view.get_form_class().base_fields
-    known = [*form_fields, *(view.extra_params or {})]
+    known, record = list(params_schema(site, view)["properties"]), record_params(site, view)
     lines = []
     for name, errors in error.extra.get("fields", {}).items():
         if any(e["code"] == "unknown_parameter" for e in errors):
-            closest = difflib.get_close_matches(name, known, n=1)
-            if closest:
-                lines.append(fixed_call(code, params={closest[0]: params[name]}))
-            else:
-                lines.append(gettext("Parameters of this report: %(names)s.") % {"names": ", ".join(known)})
+            renamed = renamed_param(name, params[name], known, record)
+            lines.append(
+                fixed_call(code, params=renamed)
+                if renamed
+                else gettext("Parameters of this report: %(names)s.") % {"names": ", ".join(known)}
+            )
         elif isinstance(form_fields.get(name), forms.ModelChoiceField):
-            lines.append(fixed_call(code, params={name: ["<id from resolve_entities>"]}))
+            lines.append(fixed_call(code, params={name: ID_LIST}))
+        elif isinstance(form_fields.get(name), (forms.DateField, forms.DateTimeField)):
+            lines.append(
+                gettext("%(name)s takes a date as YYYY-MM-DD, e.g. '%(example)s'.")
+                % {"name": name, "example": datetime.date.today().isoformat()}
+            )
     return lines
 
 
@@ -773,6 +861,70 @@ def check_order_by(order_by, keys, retry=None) -> None:
     raise error
 
 
+def present(**keys) -> dict:
+    """``keys`` that have a value: the optional keys of a result."""
+    return {key: value for key, value in keys.items() if value}
+
+
+def balance_notes(report_class, start) -> list:
+    """The note naming the report's balance columns when its date window has a ``start``, else no note."""
+    labels = column_labels(report_class, balance_columns(report_class)) if start else []
+    note = gettext("Balance to date, not only the date window: %(labels)s (includes everything before %(start)s).")
+    return [note % {"labels": ", ".join(dict.fromkeys(labels)), "start": start}] if labels else []
+
+
+def checked_generator(generator_class, check):
+    """``generator_class`` running ``check(generator)`` on its parsed dates and columns before it queries rows."""
+
+    class CheckedGenerator(generator_class):
+        def __init__(self, *args, **kwargs):
+            """Parse the report, then check it."""
+            super().__init__(*args, **kwargs)
+            check(self)
+
+    return CheckedGenerator
+
+
+def check_run(site, view, params, generator) -> None:
+    """Raise ``InvalidParams`` for a start_date passed after the end_date, or for more period, crosstab or
+    computed columns than a dynamic report may have; ``help`` names the narrower call."""
+    window = generator.get_date_window()
+    passed = params.get("start_date") and params.get("end_date") and window["start"] and window["end"]
+    if passed and window["start"] > window["end"]:
+        message = gettext("start_date (%(start)s) is after end_date (%(end)s).") % window
+        swapped = {**params, "start_date": params["end_date"], "end_date": params["start_date"]}
+        raise InvalidParams(
+            "Invalid report parameters.",
+            fields={"start_date": [{"message": message, "code": "invalid"}]},
+            help=[fixed_call(view.get_report_code(), params=swapped)],
+        )
+    series, crosstab = generator.get_time_series_parsed_columns(), generator.get_crosstab_parsed_columns()
+    periods = len({column["end_date"] for column in series})
+    crosstab_ids = len({column["id"] for column in crosstab if not column["is_remainder"]})
+    computed = len(series) + len(crosstab)
+    if periods <= MAX_TIME_SERIES_PERIODS and crosstab_ids <= MAX_CROSSTAB_IDS and computed <= MAX_COMPUTED_COLUMNS:
+        return
+    help_lines = []
+    if periods > 1:
+        help_lines.append(
+            gettext("Narrow start_date and end_date in params to at most %(max)s periods (now: %(periods)s, %(window)s).")
+            % {"max": MAX_TIME_SERIES_PERIODS, "periods": periods, "window": window["label"]}
+        )
+    if crosstab:
+        crosstab_field = get_field_from_query_text(view.crosstab_field, view.get_report_model())
+        for name, label in record_params(site, view).items():
+            if label == model_label(crosstab_field.related_model):
+                help_lines.append(
+                    gettext("Pass params {'%(name)s': [<ids>]} with at most %(max)s IDs from resolve_entities.")
+                    % {"name": name, "max": MAX_CROSSTAB_IDS}
+                )
+    raise InvalidParams(
+        gettext("The report would return %(count)s computed columns; narrow it.") % {"count": computed},
+        code="too_large",
+        help=help_lines or [gettext("describe_report gives the parameters that narrow this report.")],
+    )
+
+
 def run_report(site, request, args) -> dict:
     report_class = site.get_report(request, _report_code(args))
     code = report_class.get_report_code()
@@ -788,24 +940,32 @@ def run_report(site, request, args) -> dict:
         name: [value] if name in many and not isinstance(value, list) else value for name, value in params.items()
     }
     try:
-        check_related_params(site, request, report_class, params)
+        filters = check_related_params(site, request, report_class, params)
     except InvalidParams as error:
-        error.extra["help"] = params_help(view, code, params, error)
+        error.extra["help"] = params_help(site, view, code, params, error)  # pragma: no mutate
         raise
     order_by = args.get("order_by") or ""
     if order_by:
         check_order_by(
             order_by, order_columns(report_class), lambda key: fixed_call(code, **({"order_by": key} if key else {}))
         )
+    generator_class = checked_generator(
+        report_class.report_generator_class,
+        lambda generator: check_run(site, view, params, generator),
+    )
     try:
         full_response = report_class.run(
-            request, params, max_rows=max_rows, **({"default_order_by": order_by} if order_by else {})
+            request,
+            params,
+            max_rows=max_rows,
+            report_generator_class=generator_class,
+            **present(default_order_by=order_by),
         )
     except PermissionDenied as exc:
         raise PermissionDeniedError(gettext("You may not view this report.")) from exc
     except ValidationError as exc:
         error = _validation_error(exc, "Invalid report parameters.")
-        error.extra["help"] = params_help(view, code, params, error)
+        error.extra["help"] = params_help(site, view, code, params, error)
         raise error from exc
     result = compact_response(full_response, max_rows=max_rows)
     summary_first = report_kind(report_class) == "list" and getattr(report_class, "total_columns", None)
@@ -816,7 +976,12 @@ def run_report(site, request, args) -> dict:
         "report": code,
         "title": str(report_class.get_report_title()),
         **result,
-        **({"help": help_lines} if help_lines else {}),
+        **present(
+            currency=site.report_currency,
+            filters=filters,
+            notes=balance_notes(report_class, result["date_window"]["start"]),
+            help=help_lines,
+        ),
     }
 
 
@@ -929,7 +1094,13 @@ def list_dynamic_report_models(site, request, args) -> dict:
         description = site.get_model_description(admins[model], request)
         if description:
             entry["description"] = description
-    return {"models": catalog, "spec_schema": SPEC_SCHEMA, "spec_guide": SPEC_GUIDE, "spec_example": SPEC_EXAMPLE}
+    example = spec_example(catalog)
+    return {
+        "models": catalog,
+        "spec_schema": SPEC_SCHEMA,
+        "spec_guide": SPEC_GUIDE,
+        **({"spec_example": example} if example else {}),
+    }
 
 
 def dynamic_report(site, request, args) -> dict:
@@ -958,7 +1129,7 @@ def dynamic_report(site, request, args) -> dict:
         fields = error.extra.get("fields", {})
         unknown = [key for key, errors in fields.items() if any(e["code"] == "unknown_field" for e in errors)]
         if unknown:
-            error.extra["help"] = [corrected_spec_help(spec, unknown)]
+            error.extra["help"] = corrected_spec_help(site, request, spec, unknown)
         raise error from exc
     order_by = args.get("order_by")
     if order_by:
@@ -974,7 +1145,7 @@ def dynamic_report(site, request, args) -> dict:
         full_response["data"] = {name: [column[index] for index in order] for name, column in data.items()}
     result = compact_response(full_response, max_rows=max_rows)
     help_lines = dynamic_report_help(site, spec, result, args)
-    return {**result, "help": help_lines} if help_lines else result
+    return {**result, **present(currency=site.report_currency, help=help_lines)}
 
 
 def dynamic_report_help(site, spec, result, args) -> list:
@@ -998,9 +1169,10 @@ def dynamic_report_help(site, spec, result, args) -> list:
     return cut_help(site, result, args, lines)
 
 
-def corrected_spec_help(spec, keys) -> str:
+def corrected_spec_help(site, request, spec, keys) -> list:
     """``help`` for ``unknown_field`` errors on ``keys``: the spec with each name in time_series_columns or
-    crosstab_columns swapped for the ``columns`` aggregation of that name, else a Sum of that field."""
+    crosstab_columns swapped for the ``columns`` aggregation of that name, else a Sum of that field; without
+    such a swap, the fields of the spec's kind of record and of the kind it groups by."""
     named = {column.get("name"): column for column in _as_list(spec.get("columns")) if isinstance(column, dict)}
     fixed = dict(spec)
     for key in {"time_series_columns", "crosstab_columns"}.intersection(keys):
@@ -1010,6 +1182,16 @@ def corrected_spec_help(spec, keys) -> str:
             else column
             for column in _as_list(spec[key])
         ]
-    if fixed == spec:
-        return gettext("list_dynamic_report_models gives the fields of each kind of record.")
-    return f"run_dynamic_report(spec={json.dumps(fixed)})"
+    if fixed != spec:
+        return [f"run_dynamic_report(spec={json.dumps(fixed)})"]
+    listed = list_dynamic_report_models(site, request, {})["models"]  # pragma: no mutate
+    models = {entry["identifier"]: entry for entry in listed}
+    entry = models.get(str(spec.get("report_model")).lower(), {"fields": []})
+    grouped = next((f.get("related_model") for f in entry["fields"] if f["name"] == spec.get("group_by")), None)
+    lines = [
+        gettext("Fields (# number, @ date, > relation to) of %(line)s")
+        % {"line": dynamic_catalog_line(found, "fields_only")}
+        for found in (entry, models.get(grouped))
+        if found and found["fields"]
+    ]
+    return lines or [gettext("list_dynamic_report_models gives the fields of each kind of record.")]

@@ -125,8 +125,9 @@ publishes the admin tools only.
   (``{key: label}`` of the computed columns ``run_report`` can sort by, keyed by their names in results
   (slick's ``public_column_name``), e.g. ``{"balance": "Closing Total"}``; empty for list reports). The ``fields`` argument adds any of:
   ``title``, ``description``, ``base_model`` and ``base_model_name`` (the verbose name), ``kind``
-  (``group``, ``series``, ``crosstab`` or ``list``), ``shape`` (``list``, else ``by <group_by>`` with ``__`` as a
-  space, ``x <crosstab_field>`` and the time series pattern, e.g. ``by client monthly``), ``date_filter``,
+  (``group``, ``series``, ``crosstab`` or ``list``), ``shape`` (``list``, else ``by`` and the last field of
+  ``group_by`` in words (``by client`` for ``movement__client``), ``x <crosstab_field>`` and the time series
+  pattern, e.g. ``by client monthly``), ``date_filter``,
   ``dates`` (the default ``start_date`` and ``end_date``, e.g. ``2026-01-01 to today``; ``all`` without a
   date field), ``balance`` (true when a column adds everything before ``start_date``, such as
   ``__balance__``) and ``columns`` (the column labels). An
@@ -149,10 +150,15 @@ publishes the admin tools only.
   refused with the keys it accepts. On a time series, ``period`` (or ``__period__``) is accepted and
   keeps the report's own order: the period columns run oldest first. A foreign-key parameter
   naming a row that the related model admin's ``get_queryset(request)`` hides is rejected.
+  The result also carries ``filters`` (the labels of the records each parameter picked, e.g.
+  ``{"client_id": ["Acme Ltd"]}``), ``notes`` (see `Notes, refusals and currency`_) and ``currency`` when
+  the site sets ``report_currency``.
   See `Row policy and help lines`_ for ``help``, ``total_columns`` and ``summary_report``.
 - ``list_dynamic_report_models``: the models and fields a dynamic report spec may use, each with its
   ``verbose_name``, plus the spec grammar: ``spec_schema``
-  (``slick_reporting.dynamic_report.DYNAMIC_REPORT_SPEC_SCHEMA``), ``spec_guide`` and ``spec_example``.
+  (``slick_reporting.dynamic_report.DYNAMIC_REPORT_SPEC_SCHEMA``), ``spec_guide`` and ``spec_example``: a
+  monthly time series over the first listed model with a number field, a date field and a relation to
+  another listed model (left out when no model has the three).
 - ``run_dynamic_report``: builds and runs an ad-hoc report from django-slick-reporting's JSON
   report spec and returns the
   same shape as ``run_report``; with ``group_by``, each row starts with its group's label. The spec may only read the MCP-exposed models the user may view,
@@ -167,13 +173,15 @@ publishes the admin tools only.
   row count, ``order_by`` on the first number column for a top N (for a ``list`` spec, the ``aggregate``
   spec with a ``Sum`` of it) and ``max_rows`` for more rows. An ``unknown_field`` error carries a ``help`` line:
   the spec with each name in ``time_series_columns`` or ``crosstab_columns`` replaced by the ``columns``
-  aggregation of that name, else a ``Sum`` of that field.
-  Its description, built per request by ``get_dynamic_report_catalog(request, room)``, carries the spec
+  aggregation of that name, else a ``Sum`` of that field; any other unknown field gets the fields of the
+  spec's model and of the model it groups by.
+  Its description, built per request by ``get_dynamic_report_description(request)``, carries the spec
   grammar (``spec_guide``: kinds, aggregation methods, time series patterns), ``spec_example`` and one
   line per model the user may read: ``label (name): field, number#, date@, relation>label|description``,
   with each label in the lowercase ``app_label.model_name`` form of ``list_models`` and ``resolve_entities``
   when that fits in ``report_tool_description_max_chars``, else only the number, date and relation
-  fields, else the labels and descriptions, else the labels alone, else the agent calls
+  fields, else every field without the descriptions, else the labels and descriptions, else the labels
+  alone, else the agent calls
   ``list_dynamic_report_models``. The description is the site's ``get_model_description`` (the admin's
   ``mcp_description``), also returned by ``list_dynamic_report_models``; ``(name)`` is left out when the
   verbose name is the model name without spaces (``store.salesreturn``, ``sales return``).
@@ -187,11 +195,15 @@ The server instructions route questions to reports: answer totals and balances w
 typed names with ``resolve_entities``, then call ``run_report``. ``run_report``'s description, built per
 request by ``get_report_catalog(request, room)``, ends with a catalog: one line per report the user may
 run, when there are at most ``report_catalog_max`` (40) of them. The whole description stays within
-``report_tool_description_max_chars`` (4096). Each line is enough for a plain run:
-``code: description|shape|params ...|order_by key=label|balance`` when that fits, else
-``code: question|shape|params ...|order_by keys`` with the short question, else
-``code|shape|params ...|order_by keys``, else the code alone, else the catalog is left out and the
-agent calls ``list_reports``. A grouped report without ``order_by`` keys says ``no order_by``. The header
+``report_tool_description_max_chars`` (4096). The catalog prints each namespace once, on a line of its own
+(``client.``), followed by its reports by name: the code is ``namespace.name``, and ``run_report`` also
+takes the name alone when one report has it. Each line is enough for a plain run:
+``name: description|shape|params ...|order_by key=label|balance`` when that fits, else
+``name: question|shape|params ...|order_by keys|balance`` with the short question, else
+``name: question|shape|params ...|balance``, else ``name|shape|params ...|order_by keys|balance``, else
+``name|balance``, else the catalog is left out and the agent calls ``list_reports``. ``balance`` marks a
+report with a column that adds everything before ``start_date``, at every level.
+A grouped report without ``order_by`` keys says ``no order_by``. The header
 names the default dates most reports share as a default (``Without start_date/end_date a report covers
 2026-01-01 to today; any other window works.``); a line whose report differs ends with its own
 ``dates``. The description says to run a listed report directly, and that ``describe_report`` only adds
@@ -210,6 +222,7 @@ Narrow the reports, or change the row limits, in a subclass:
     class MyMcpSite(ReportToolsMixin, AdminMcpSite):
         report_max_rows = 100
         report_max_rows_cap = 500
+        report_currency = "EUR"
 
         def is_report_exposed(self, report_class):
             return super().is_report_exposed(report_class) and report_class.get_base_model_name() != "payroll"
@@ -246,6 +259,23 @@ aggregate on the report model) and, when the default ``max_rows`` cut the rows,
 ``max_rows`` for more rows. With no rows, they name the date window to widen and the record filters to drop. Errors carry
 ``help`` too: the closest report code for an unknown one, and the corrected ``run_report`` call for an
 unknown parameter, a bad ID or an unknown ``order_by`` key.
+
+Notes, refusals and currency
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- ``notes``: a report with a balance column (``balance`` in ``list_reports``) run over a date window that
+  has a start says so: ``Balance to date, not only the date window: Closing Total (includes everything
+  before 2026-11-01).``
+- A ``start_date`` passed after the ``end_date`` is refused; ``help`` is the call with the two swapped.
+- A date that does not parse gets ``help`` naming the format (``start_date takes a date as YYYY-MM-DD``).
+- An unknown parameter gets the call under the closest parameter the user sees. The value is kept when
+  it holds IDs for the same kind of record (``client`` for ``client_id``); a name gets the placeholder
+  ``['<id from resolve_entities>']``, and another kind of record gets the report's parameters.
+- ``run_report`` applies django-slick-reporting's dynamic report caps before it queries any row: 120
+  periods, 50 crosstab IDs and 500 computed columns. A wider run is refused with ``too_large`` and
+  ``help`` lines naming the date window to narrow and the parameter that takes the crosstab IDs.
+- ``report_currency`` on the site (``None`` by default, e.g. ``"EUR"``) adds ``currency`` to the results
+  of ``run_report`` and ``run_dynamic_report``.
 
 ``get_report_question(report_class, request)`` returns ``report_question`` (5 to 8 words, for the
 catalog), else the title. ``get_report_description(report_class, request)`` returns
