@@ -344,7 +344,8 @@ class ReportToolsMixin:
                         },
                         "order_by": {
                             "type": "string",
-                            "description": "An order_by key of the report, e.g. '-balance' for highest first.",
+                            "description": "A key of the report's order_by (list_reports, or '^' in its catalog line); "
+                            "prefix '-' for highest first.",
                         },
                         "max_rows": max_rows,
                     },
@@ -542,12 +543,12 @@ def column_labels(report_class, columns=None) -> list:
 
 def order_columns(report_class) -> dict:
     """``{key: label}`` of the computed columns slick can sort a grouped report's rows by (not list reports), keyed
-    by their names in results ('balance')."""
+    by their names in results ('__balance__')."""
     if report_kind(report_class) == "list":
         return {}
     parsed = parse_columns(report_class, report_class.columns or []) or []
     return {
-        public_column_name(column["name"]): str(column["verbose_name"])
+        column["name"]: str(column["verbose_name"])
         for column in parsed
         if column["source"] == "magic_field"
     }
