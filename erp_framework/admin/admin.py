@@ -258,7 +258,6 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
     list_per_page = 25
     save_on_top = True
     save_as = True
-    list_select_related = True
     fields = default_fields
     list_display = ("get_enhanced_obj_title", "slug", "notes", "get_history_link")
     list_display_links = ("slug",)
@@ -528,48 +527,13 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
         pass
 
     ###
-    def process_changeform(self, request, obj, change):
-        """
-        Validate and save a submitted change form. No rendering, no redirect.
-
-        ``request`` is a POST request carrying the change form data in ``request.POST`` /
-        ``request.FILES``. Called by :meth:`_changeform_view` (HTML admin) and by
-        django-admin-api-mcp (JSON API), so both run the same hooks:
-
-        1. ``whole_changeform_validation``
-        2. ``pre_save()`` before saving
-        3. ``post_save()`` after saving
-        4. the ``changeform_saved`` signal
-
-        :return: :class:`ChangeformResult`
-        """
-        add = not change
-        result = self.validate_changeform(request, obj, change)
-        form, formsets, new_object = result.form, result.formsets, result.obj
-        if result.valid:
-            self.pre_save(form, formsets, change=change)
-            self.save_model(request, new_object, form, change)
-            self.save_related(request, form, formsets, change)
-            self.post_save(request, new_object, form, formsets, change)
-            changeform_saved.send(self.model, instance=new_object, created=add, request=request)
-
-            change_message = self.construct_change_message(request, form, formsets, add)
-            if add:
-                self.log_addition(request, new_object, change_message)
-            else:
-                self.log_change(request, new_object, change_message)
-            return result
-        return ChangeformResult(
-            False, None, form, formsets, change, result.inline_instances
-        )
-
     def validate_changeform(self, request, obj, change):
         """
-        The change form, its inlines and ``whole_changeform_validation``; nothing is saved.
+        Validate a submitted change form without saving: the form, the inlines, then
+        ``whole_changeform_validation``. Run by :meth:`process_changeform` and by
+        django-admin-api-mcp dry runs.
 
-        django-admin-api-mcp runs it for a dry run; :meth:`process_changeform` saves after it.
-
-        :return: :class:`ChangeformResult` holding the unsaved object
+        :return: :class:`ChangeformResult`; ``obj`` is the unsaved instance.
         """
         ModelForm = self.get_form(request, obj, change=change)
         form = ModelForm(request.POST, request.FILES, instance=obj)
@@ -587,8 +551,42 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
             and self.whole_changeform_validation(request, form, formsets, change)
         )
         return ChangeformResult(
-            valid, new_object, form, formsets, change, inline_instances
+            bool(valid), new_object, form, formsets, change, inline_instances
         )
+
+    def process_changeform(self, request, obj, change):
+        """
+        Validate and save a submitted change form. No rendering, no redirect.
+
+        ``request`` is a POST request carrying the change form data in ``request.POST`` /
+        ``request.FILES``. Called by :meth:`_changeform_view` (HTML admin) and by
+        django-admin-api-mcp (JSON API), so both run the same hooks:
+
+        1. :meth:`validate_changeform` (``whole_changeform_validation``)
+        2. ``pre_save()`` before saving
+        3. ``post_save()`` after saving
+        4. the ``changeform_saved`` signal
+
+        :return: :class:`ChangeformResult`
+        """
+        result = self.validate_changeform(request, obj, change)
+        if not result.valid:
+            result.obj = None
+            return result
+        add = not change
+        new_object, form, formsets = result.obj, result.form, result.formsets
+        self.pre_save(form, formsets, change=change)
+        self.save_model(request, new_object, form, change)
+        self.save_related(request, form, formsets, change)
+        self.post_save(request, new_object, form, formsets, change)
+        changeform_saved.send(self.model, instance=new_object, created=add, request=request)
+
+        change_message = self.construct_change_message(request, form, formsets, add)
+        if add:
+            self.log_addition(request, new_object, change_message)
+        else:
+            self.log_change(request, new_object, change_message)
+        return result
 
     def _changeform_view(self, request, object_id, form_url, extra_context):
         """
@@ -715,8 +713,10 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
             request, context, add=add, change=not add, obj=obj, form_url=form_url
         )
 
-    def get_actions(self, request):
-        actions = super(EntityAdmin, self).get_actions(request)
+    def get_actions(self, request, action_location=None):
+        # Django < 6.1 has no action_location parameter.
+        kwargs = {} if action_location is None else {"action_location": action_location}
+        actions = super().get_actions(request, **kwargs)
         if not (
             app_settings.ERP_FRAMEWORK_ENABLE_ADMIN_DELETE_ALL
             and request.user.is_superuser

@@ -14,6 +14,7 @@ guide, a page, or a file is not leaked:
 """
 
 import posixpath
+import re
 
 from django.http import Http404
 
@@ -43,6 +44,23 @@ def get_visible_pages(user):
     """Effective pages the user may see, ordered for the page list."""
     pages = [page for page in get_pages().values() if user_can_view_page(user, page)]
     return sorted(pages, key=lambda page: (page.order, page.slug))
+
+
+def get_release_notes(user):
+    """
+    Release-notes pages the user may see: top-level notes first, then each
+    subdirectory, newest version first within each.
+    """
+    notes = [page for page in get_visible_pages(user) if page.is_release_note]
+    notes.sort(
+        key=lambda page: [
+            int(part) if part.isdigit() else part
+            for part in re.split(r"(\d+)", posixpath.basename(page.slug))
+        ],
+        reverse=True,
+    )
+    notes.sort(key=lambda page: page.directory)
+    return notes
 
 
 def asset_perm_pages(root, asset_path):

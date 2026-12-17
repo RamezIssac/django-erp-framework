@@ -12,11 +12,17 @@ from django.urls import path
 from erp_framework.sites import erp_admin_site
 
 from . import views
+from .pages import RELEASE_NOTES_DIR
 
 app_name = "erp_docs"
 
 urlpatterns = [
     path("", erp_admin_site.admin_view(views.index), name="index"),
+    path(
+        f"{RELEASE_NOTES_DIR}/",
+        erp_admin_site.admin_view(views.whats_new),
+        name="whats_new",
+    ),
     path(
         "assets/<path:asset_path>",
         erp_admin_site.admin_view(views.asset),

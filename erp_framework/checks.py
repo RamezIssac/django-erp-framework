@@ -1,3 +1,4 @@
+from django.apps import apps
 from django.conf import settings
 from django.core.checks import Error, register
 
@@ -46,3 +47,24 @@ def movements_check(app_configs=None, **kwargs):
         labels = {config.label for config in app_configs}
         models = [model for model in models if model._meta.app_label in labels]
     return check_movements(models)
+
+
+THEME_INTEGRATIONS = {
+    "erp_framework.admin.jazzy_tabler_integration": ("jazzy_tabler", "jazzy-tabler"),
+    "erp_framework.admin.jazzmin_integration": ("jazzmin", "jazzmin"),
+}
+
+
+@register()
+def theme_integration_check(app_configs=None, **kwargs):
+    """``erp_framework.E011``: a theme integration app is installed without its theme app."""
+    return [
+        Error(
+            f"{integration} is installed without the {theme_app!r} app.",
+            hint=f"pip install 'django-erp-framework[{extra}]' and add {theme_app!r} to INSTALLED_APPS.",
+            obj=integration,
+            id="erp_framework.E011",
+        )
+        for integration, (theme_app, extra) in THEME_INTEGRATIONS.items()
+        if apps.is_installed(integration) and not apps.is_installed(theme_app)
+    ]

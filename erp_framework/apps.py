@@ -11,13 +11,15 @@ class ERPFrameworkConfig(AppConfig):
         super().ready()
         from django.db.models.signals import post_migrate, pre_migrate
 
-        from . import checks  # noqa
+        from . import __version__, checks, versions  # noqa
         from .movements import (
             create_movement_views_after_migrate,
             drop_movement_views_before_migrate,
             movement_columns,
             movements_models,
         )
+
+        versions.register(self.verbose_name, __version__)
 
         for model in movements_models():
             movement_columns(model)

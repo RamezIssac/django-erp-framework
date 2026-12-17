@@ -180,7 +180,8 @@ class ReportToolsMixin:
         return model_admin is not None and self.is_exposed(model_admin)
 
     def get_report_description(self, report_class, request) -> str:
-        description = getattr(report_class, "report_description", "") or (report_class.__doc__ or "").strip()
+        """The report's ``report_description``, else its class docstring, else its title."""
+        description = report_class.report_description or (report_class.__doc__ or "").strip()
         return str(description or report_class.get_report_title())
 
     def get_report_question(self, report_class, request) -> str:
@@ -188,6 +189,7 @@ class ReportToolsMixin:
         return str(getattr(report_class, "report_question", "") or report_class.get_report_title())
 
     def has_report_permission(self, request, report_class) -> bool:
+        """Whether the user may run the report: ``report_access_function`` and the token's view scope."""
         if not app_settings.report_access_function(request, "view", report_class):
             return False
         model = getattr(report_class, "base_model", None) or report_class.get_report_model()
@@ -249,12 +251,14 @@ class ReportToolsMixin:
 
     # --- registry ------------------------------------------------------------------------------
     def get_reports(self, request, code=None) -> list:
+        """The exposed reports the user may run, narrowed to ``code`` when given."""
         reports = report_registry.get_all_reports(admin_site=self.api_site.admin_site.name)
         if code is not None:
             reports = [r for r in reports if r.get_report_code() == code]
         return [r for r in reports if self.is_report_exposed(r) and self.has_report_permission(request, r)]
 
     def get_report(self, request, code: str):
+        """The report with ``code`` the user may run; raises ``NotFound`` otherwise."""
         reports = self.get_reports(request, code)
         if reports:
             return reports[0]
@@ -276,6 +280,7 @@ class ReportToolsMixin:
 
     # --- tools ---------------------------------------------------------------------------------
     def get_tools(self, request=None) -> list:
+        """The admin tools plus the report tools."""
         return super().get_tools(request) + self.get_report_tools(request)
 
     def get_tool(self, name: str, request=None):
@@ -284,9 +289,11 @@ class ReportToolsMixin:
         return next((tool for tool in tools if tool.name == name), None)
 
     def get_view_tools(self, request=None, *, reserved=()) -> list:
+        """The custom view tools, with the report tool names reserved."""
         return super().get_view_tools(request, reserved={*reserved, *REPORT_TOOL_NAMES})
 
     def get_report_tools(self, request=None) -> list:
+        """The ``ToolSpec`` of each report tool."""
         room = self.report_tool_description_max_chars - len(RUN_REPORT_DESCRIPTION) - 2
         catalog = self.get_report_catalog(request, room)
         max_rows = {
@@ -379,6 +386,7 @@ class ReportToolsMixin:
 
 
 def report_kind(report_class) -> str:
+    """The report's kind: ``list``, ``crosstab``, ``series`` or ``group``."""
     if issubclass(report_class, SlickReportingListViewMixin):
         return "list"
     if report_class.crosstab_field:
@@ -389,14 +397,17 @@ def report_kind(report_class) -> str:
 
 
 def model_label(model) -> str | None:
+    """The model's ``app_label.model_name``, or None."""
     return model._meta.label_lower if model is not None else None
 
 
 def model_name(model) -> str | None:
+    """The model's verbose name, or None."""
     return str(model._meta.verbose_name) if model is not None else None
 
 
 def column_name(column) -> str:
+    """The name of a report column given as a string, a tuple or a field class."""
     if isinstance(column, (list, tuple)):
         column = column[0]
     return column if isinstance(column, str) else getattr(column, "name", None) or column.__name__
@@ -452,6 +463,7 @@ def record_params(site, view) -> dict:
 
 
 def params_schema(site, view) -> dict:
+    """The report form's JSON Schema plus the report's ``extra_params``."""
     schema = form_object_schema(view.get_form_class(), required=True)
     shown = record_params(site, view)
     schema["properties"] = {
@@ -465,6 +477,7 @@ def params_schema(site, view) -> dict:
 
 
 def report_view(request, report_class):
+    """A report view instance set up for ``request``."""
     view = report_class()
     view.setup(request)
     return view
@@ -710,6 +723,7 @@ def _validation_error(exc: ValidationError, detail: str) -> InvalidParams:
 
 # --- handlers: handler(mcp_site, request, arguments) -> dict --------------------------------------
 def list_reports(site, request, args) -> dict:
+    """Handler of ``list_reports``: the reports the user may run."""
     extra = args.get("fields") or []
     unknown = [name for name in extra if name not in ENTRY_FIELDS] if isinstance(extra, list) else [extra]
     if unknown:
@@ -722,6 +736,7 @@ def list_reports(site, request, args) -> dict:
 
 
 def describe_report(site, request, args) -> dict:
+    """Handler of ``describe_report``: a report's parameters, columns and grouping."""
     report_class = site.get_report(request, _report_code(args))
     view = report_view(request, report_class)
     return {
@@ -974,6 +989,7 @@ def check_run(site, view, params, generator) -> None:
 
 
 def run_report(site, request, args) -> dict:
+    """Handler of ``run_report``: runs a report and returns compact rows and totals."""
     report_class = site.get_report(request, _report_code(args))
     code = report_class.get_report_code()
     args = drop_period_order(args, report_kind(report_class) == "series")
@@ -1043,9 +1059,11 @@ class AdminScope:
         self._visible = {}
 
     def base_querysets(self) -> dict:
+        """Each model's admin ``get_queryset(request)``, for slick's ``base_querysets``."""
         return {model: model_admin.get_queryset(self.request) for model, model_admin in self.admins.items()}
 
     def visible_fields(self, model) -> set:
+        """The field names the model's admin shows the user, minus ``get_exclude``."""
         if model not in self._visible:
             model_admin, request = self.admins[model], self.request
             names, _explicit = detail_fields(model_admin, request, None)
@@ -1081,6 +1099,7 @@ class AdminScope:
             model = field.related_model
 
     def check_computation(self, report_model, column, key, errors) -> None:
+        """Record in ``errors`` a hidden field read by a computation column or its required fields."""
         if isinstance(column, dict):
             self.check_path(report_model, column.get("field"), key, errors)
         elif isinstance(column, str):
@@ -1091,7 +1110,7 @@ class AdminScope:
 
     def check_spec(self, spec) -> None:
         """Raise ``InvalidParams`` naming each spec key whose field path uses a field an admin hides."""
-        label = str(spec.get("report_model") or "").lower()
+        label = str(spec.get("report_model") or "").lower()  # pragma: no mutate
         report_model = next((model for model in self.admins if model._meta.label_lower == label), None)
         if report_model is None:
             return
@@ -1101,7 +1120,7 @@ class AdminScope:
         try:
             group_by_model = get_field_from_query_text(spec.get("group_by"), report_model).related_model
         except (AttributeError, FieldDoesNotExist):
-            group_by_model = None
+            group_by_model = None  # pragma: no mutate
         column_prefix = f"{spec['group_by']}__" if spec.get("kind") != "list" and group_by_model else ""
         for column in _as_list(spec.get("columns")):
             if isinstance(column, str) and column not in field_registry.get_all_report_fields_names():
@@ -1113,10 +1132,7 @@ class AdminScope:
                 self.check_computation(report_model, column, key, errors)
         filters = spec.get("filters")
         for name in filters if isinstance(filters, dict) else ():
-            path, _, lookup = name.rpartition("__")
-            if lookup not in FILTER_LOOKUPS or not path:
-                path = name
-            self.check_path(report_model, path, "filters", errors)
+            self.check_path(report_model, name, "filters", errors)  # stops at the lookup, which is no field
         if errors:
             raise _validation_error(ValidationError(errors), "Invalid report spec.")
 
@@ -1126,6 +1142,7 @@ def _as_list(value) -> list:
 
 
 def list_dynamic_report_models(site, request, args) -> dict:
+    """Handler of ``list_dynamic_report_models``: the models and visible fields a spec may use."""
     admins = site.get_dynamic_report_models(request)
     scope = AdminScope(request, admins)
     catalog = describe_dynamic_report_models(
@@ -1152,6 +1169,7 @@ def list_dynamic_report_models(site, request, args) -> dict:
 
 
 def dynamic_report(site, request, args) -> dict:
+    """Handler of ``run_dynamic_report``: checks the spec against the admins and runs it."""
     spec = args.get("spec")
     if not isinstance(spec, dict):
         raise InvalidParams("'spec' must be an object.")

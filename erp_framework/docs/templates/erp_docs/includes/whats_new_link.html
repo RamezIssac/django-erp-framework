@@ -1,0 +1,7 @@
+{% load i18n erp_docs_tags %}
+{% erp_docs_whats_new_url as whats_new_url %}
+{% if whats_new_url %}
+    <li class="list-inline-item erp-docs-whats-new-link">
+        <a href="{{ whats_new_url }}" class="link-secondary" target="_blank" rel="noopener">{% trans "What's new" %}</a>
+    </li>
+{% endif %}

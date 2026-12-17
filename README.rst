@@ -28,7 +28,7 @@ Features
 * Charting capabilities to represent the data in the reports.
 * Widget system to create dashboards and display bits of the reports results and/or its charts on any page you want.
 * Customizable and easily extensible.
-* Django Jazzy Tabler admin theme integration ready to use.
+* Theme-agnostic: integrations for the django-jazzy-tabler and django-jazzmin admin themes, installed as extras.
 * Python 3.10+, Django 5.2 / 6.1
 
 
@@ -38,7 +38,7 @@ Installation
 
 .. code-block:: console
 
-    $ pip install django-erp-framework
+    $ pip install 'django-erp-framework[jazzy-tabler]'
         OR
     $ pip install -e git+https://github.com/RamezIssac/django-erp-framework.git#egg=django-erp-framework@develop
 
@@ -84,17 +84,45 @@ clone the repo, install the test requirements and run the tests::
     $ pip install -e ..
     $ pip install -r requirements.txt
 
-    # 2. Set the test database connection details in the environment
-    $ export DATABASE_NAME=<database name>
-    $ export DATABASE_USER=<database user>
-    $ export DATABASE_PASSWORD=<database password if any>
+    # 2. Optional: run on PostgreSQL (default: SQLite), connection from libpq's PG* variables
+    $ export DB_BACKEND=postgresql
+    $ export PGHOST=localhost PGUSER=<database user> PGPASSWORD=<database password>
 
     # 3. Run the tests
     $ ./runtests.py
     # And for Coverage report
     $ coverage run --include=../* runtests.py [-k]
     $ coverage html
-    
+
+
+Mutation testing
+~~~~~~~~~~~~~~~~
+
+Each pull request runs mutation testing on the Python lines it changes and measures their coverage
+(``scripts/mutate_changed.py``, ``Mutation`` workflow). It posts the mutant counts, the changed-lines
+coverage, up to 40 surviving mutants and the changed lines no test runs to the job summary and a PR
+comment. It is a report: survivors and uncovered lines do not fail the PR. To run the same check
+locally from the repo root::
+
+    $ pip install "mutmut[patch]==2.5.1"
+    $ python scripts/mutate_changed.py origin/develop   # BASE: the branch the PR targets
+    $ mutmut results      # ids of the surviving mutants
+    $ mutmut show <id>    # the diff of one mutant
+
+The report prints at the end and stays in ``comment.md``.
+
+Kill a survivor with a test that asserts the mutated value. When the mutant cannot change behaviour
+(an equivalent mutant), mark the line with ``# pragma: no mutate`` and a short reason::
+
+    closest = get_close_matches(word, choices, n=1)  # pragma: no mutate: only closest[0] is read
 
 For more information on contributing, we honor `Django's guidelines <https://docs.djangoproject.com/en/dev/internals/contributing/writing-code/unit-tests/>`_.
 
+License
+-------
+
+django-erp-framework is licensed under the GNU Affero General Public License, version 3 or later
+(AGPL-3.0-or-later). The full text is in `LICENSE <LICENSE>`_.
+
+Its reporting core, `django-slick-reporting <https://github.com/RamezIssac/django-slick-reporting>`_,
+is licensed under the BSD 3-Clause License.

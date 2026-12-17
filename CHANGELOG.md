@@ -2,11 +2,6 @@
 All notable changes to this project are/will be documented in this file.
 
 ## [Unreleased]
-### Changed
-- `run_report`'s catalog takes fewer characters: a group line prints each code prefix once in brackets, the namespace plus the first word two names share (`[client.client-]`), with the params every report of the group takes; report lines are `name|question|shape|own params|^order_by keys|balance`, with `,` between params and keys, `^` for `order_by` and nothing for a report without keys. A 35-report catalog whose codes repeat their namespace goes from 4,638 to 3,519 characters at the level with questions and `order_by` keys, inside the 3,570 the 4096-character description leaves. `run_report` takes a report by its name as the catalog prints it when one report has it; `help` lists the codes when several do.
-- `run_dynamic_report`'s catalog takes fewer characters: the fields every listed model has come once on an `every kind:` line, a relation to the model of the field's name prints as `client>`, fields are separated by `,` and the example spec is compact JSON. The `unknown_field` help line uses the same notation.
-- The reports item of the MCP instructions is numbered after the items ahead of it (`ReportToolsMixin.get_instructions`): `7.` after the six default items, `5.` on a read-only site whose instructions carry four.
-
 ### Added
 - `run_report`'s catalog prints each namespace once (`client.` on its own line, then its reports by name) and marks `balance` at every detail level; a new level keeps the questions without the `order_by` keys. `run_report` takes a report's name alone when one report has it.
 - `run_dynamic_report`'s description lists every field without the model descriptions when the descriptions do not fit, ahead of the level without fields.
@@ -42,26 +37,57 @@ All notable changes to this project are/will be documented in this file.
 - The report tools name models by the lowercase `app_label.model_name` of `list_models` and `resolve_entities`: `list_dynamic_report_models` identifiers and relations, the `run_dynamic_report` catalog and spec example, and `run_report`'s help.
 - `EntityAdmin.validate_changeform(request, obj, change)` runs the change form, its inlines and `whole_changeform_validation` without saving; `process_changeform` saves after it. django-admin-api-mcp's validate-only dry run (django-admin-api PR 16) calls it: a dry run refuses what the write refuses and runs no `pre_save`, `post_save` or `changeform_saved`.
 - The report instructions are one routing item: run a report listed in `run_report`'s description with `resolve_entities` IDs, else `run_dynamic_report`; answer totals and balances with a report, not summed `list_objects` rows.
-
-### Changed
-- Report tool messages use verbose names and no model paths: a hidden field reads "Field 'Value' of Sales is not available.", and permission refusals carry a plain `detail` ("You may not view this report.") instead of an empty or slick-worded one.
-- The report instruction item about foreign-key parameters says "IDs" in place of primary keys.
-- Report instructions are one item, 7 (579 characters, item 8 folded in), and route questions to reports: run a report listed in `run_report`'s description (or call `list_reports`), passing the IDs `resolve_entities` returns as lists, else `run_dynamic_report`; for a top N, `order_by` and `max_rows`. Two Notes: run the report for a kind of record, and answer totals and balances with a report, not summed `list_objects` rows. The detail on compact results, verbose names, comparing reports and `list_dynamic_report_models` lives in the tool descriptions.
-- Test requirements pin django-slick-reporting to commit `4969598` (`total_columns`, `run(max_rows=...)`) and django-admin-api-mcp to commit `59c738f` (`resolve_entities`, `AdminMcpSite.excluded_models`, `id`/`label` keys, `get_instructions`, `get_language`).
-- `tests/runtests.py` detects django-admin-api-mcp with `importlib.util.find_spec`; importing `admin_api` before Django settings exist raises `ImproperlyConfigured`.
 - `TransactionModel.doc_type_effects = {"<fk field>": PLUS | MINUS | None}`: how a transaction class moves each entity it points to, inherited and merged along the MRO. `erp_framework.doc_types.for_entity(entity, field_name=None)` returns the `DocTypes(plus, minus)` lists for reports; `get_effects(model)` returns one class's merged declaration.
 - System checks: `erp_framework.W001` (transaction FK to an entity with no declared effect), `E004` (declaration is not a dict or names a non-FK), `E005` (effect is not `PLUS`, `MINUS` or `None`), `E006` (one document type with opposite signs for the same entity).
 - Movements views: `erp_framework.movements.entity_movements(entity, name=None, include_numeric=False, columns=None, exclude=None, sources=None)` returns an unmanaged model `name` (default `<Entity>Movements`) over the view `erp_movements_<app>_<name>` of the calling app, a UNION ALL of the source tables (default: every transaction table with a foreign key to the entity, MTI parents joined), with the entity FK for `group_by`. `include_numeric` adds every numeric source field except `exclude`; `columns` adds named fields, as a list or as `{column: {source: field}}`; a source without the field gives a typed NULL. Several movements models per entity work side by side. The SQL is generated from model metadata for PostgreSQL and SQLite.
 - System checks for movements models: `erp_framework.E007` (column not numeric on a source, or on no source), `E008` (one column with different types on two sources), `E009` (mapping names a model that is not a source), `E010` (declared source without the entity FK, or two declared sources sharing rows).
 - A report whose `report_model` (or `base_model`) is a movements model gets the entity as `base_model`: it shows in the entity's reports group with the entity's URL namespace and view permission.
+- A report on a movements model that sets neither `doc_type_plus_list` nor `doc_type_minus_list` derives them per request from `for_entity()` of the view's entity, through `ReportView.get_doc_types_q_filters()`. The lists apply to every computation column and filter the view's `type` column, whether derived or set on the report. A side with no type adds 0, and an entity with no declared effect gets no filter. `with_type = False` turns the filter off.
 - `pre_migrate` drops every `erp_movements_*` view and `post_migrate` recreates them; migrations alter source tables with movements views present on both vendors. Sources not migrated yet are left out and reported. `manage.py rebuild_movement_views [--database] [--sql]` rebuilds or prints them.
+- Version footer: with `erp_framework.admin.jazzy_tabler_integration`, the admin footer shows the project version, the registered component versions and a "What's new" link, next to the copyright line. It fills django-jazzy-tabler's `footer` block (`erp_framework/includes/version_footer.html`). The project version comes from `ERP_PROJECT_VERSION`, else a `VERSION` file in `BASE_DIR`, else `git describe --tags --always` in `BASE_DIR`. Packages register with `erp_framework.versions.register(name, version)` from `AppConfig.ready()`; erp_framework registers itself as "ERP Framework".
+- `erp_docs` release notes: pages under `whats-new/` (one per version, per-language subdirectories and `perms` as for any page) render together on the What's new page (`erp_docs:whats_new`), newest version first, with one "What's new" entry in the page list. Arabic translations for the new strings.
+- Install extras for the admin theme: `django-erp-framework[jazzy-tabler]` and `django-erp-framework[jazzmin]` (django-jazzmin 3.0 or later).
+- System check `erp_framework.E011`: a theme integration app (`erp_framework.admin.jazzy_tabler_integration`, `erp_framework.admin.jazzmin_integration`) is installed without its theme app.
 
-### Removed
-- `erp_framework.doc_types.DocType`, `DocTypeRegistry` and `doc_type_registry`. Nothing read the registry, and registering a `DocType` raised. Effects are declared with `doc_type_effects` on the transaction class.
+### Changed
+- `run_report`'s catalog takes fewer characters: a group line prints each code prefix once in brackets, the namespace plus the first word two names share (`[client.client-]`), with the params every report of the group takes; report lines are `name|question|shape|own params|^order_by keys|balance`, with `,` between params and keys, `^` for `order_by` and nothing for a report without keys. A 35-report catalog whose codes repeat their namespace goes from 4,638 to 3,519 characters at the level with questions and `order_by` keys, inside the 3,570 the 4096-character description leaves. `run_report` takes a report by its name as the catalog prints it when one report has it; `help` lists the codes when several do.
+- `run_dynamic_report`'s catalog takes fewer characters: the fields every listed model has come once on an `every kind:` line, a relation to the model of the field's name prints as `client>`, fields are separated by `,` and the example spec is compact JSON. The `unknown_field` help line uses the same notation.
+- The reports item of the MCP instructions is numbered after the items ahead of it (`ReportToolsMixin.get_instructions`): `7.` after the six default items, `5.` on a read-only site whose instructions carry four.
+- Report tool messages use verbose names and no model paths: a hidden field reads "Field 'Value' of Sales is not available.", and permission refusals carry a plain `detail` ("You may not view this report.") instead of an empty or slick-worded one.
+- The report instruction item about foreign-key parameters says "IDs" in place of primary keys.
+- Report instructions are one item, 7 (579 characters, item 8 folded in), and route questions to reports: run a report listed in `run_report`'s description (or call `list_reports`), passing the IDs `resolve_entities` returns as lists, else `run_dynamic_report`; for a top N, `order_by` and `max_rows`. Two Notes: run the report for a kind of record, and answer totals and balances with a report, not summed `list_objects` rows. The detail on compact results, verbose names, comparing reports and `list_dynamic_report_models` lives in the tool descriptions.
+- Test requirements pin django-slick-reporting to commit `4969598` (`total_columns`, `run(max_rows=...)`) and django-admin-api-mcp to commit `59c738f` (`resolve_entities`, `AdminMcpSite.excluded_models`, `id`/`label` keys, `get_instructions`, `get_language`).
+- `tests/runtests.py` detects django-admin-api-mcp with `importlib.util.find_spec`; importing `admin_api` before Django settings exist raises `ImproperlyConfigured`.
+- CI runs the test suite on PostgreSQL 17 next to SQLite. `DB_BACKEND=postgresql` runs it on PostgreSQL locally, with the connection from libpq's `PGHOST`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`.
+- Requires Django 5.2 or later (`setup.cfg` said `django>=3.2`); supported are the current LTS and the latest release, 5.2 and 6.1.
+- The in-app user guide (`erp_framework.docs`) no longer needs django-jazzy-tabler: it renders `erp_docs/themes/jazzy_tabler.html` (the Tabler look) when `jazzy_tabler` is installed, and the theme-neutral `erp_docs/base.html` otherwise. `erp_docs/base.html` gains the `theme_head`, `branding_logo` and `theme_js` blocks; `erp_docs/index.html`, `erp_docs/page.html` and `erp_docs/whats_new.html` extend the `docs_base_template` context variable.
+- The release notes page of the Sphinx documentation is this changelog.
+
+### Deprecated
+- django-jazzy-tabler as a package requirement. It stays in `install_requires` for 1.9 and is removed in 1.10. A project on that theme installs `django-erp-framework[jazzy-tabler]`.
+
 ### Fixed
 - Dynamic reports accept `Count` on `id` for a multi-table inheritance child: every concrete primary key field, the parent's included, counts as shown by the admin.
 - `run_report`'s empty-result help names an open-ended date window by slick's label ("now: From 2001-01-01", "now: As of 2001-01-31"); it read "now 2001-01-01 to " with `end_date` null and gave no widen line with `start_date` null.
 - A tool call looks its tool up by name without building the per-user catalogs of the `run_report` and `run_dynamic_report` descriptions (`ReportToolsMixin.get_tool`).
+- Report pages, the reversion recover list and the reversion object history fill the `content_title` block: themes that render the page heading only from that block (django-jazzy-tabler) now show the report or page title.
+- Tutorial part 1 failed at its first import ([#46](https://github.com/RamezIssac/django-erp-framework/issues/46)): it now registers on `erp_admin_site` from `erp_framework.sites` and declares `doc_type_effects`. Its code is the `tests/tutorial_tests` app, which the suite runs.
+- Documentation: the admin themes page (`topics/theming`) and the JSON API page are in the table of contents.
+
+### Removed
+- `erp_framework.doc_types.DocType`, `DocTypeRegistry` and `doc_type_registry`. Nothing read the registry, and registering a `DocType` raised. Effects are declared with `doc_type_effects` on the transaction class.
+- The unused top-level `requirements.txt`. It listed `pytz`, `simplejson`, `dateutils` and `django-compressor`, dropped in 1.7.0.
+
+## [1.8.1] - 2026-12-03
+### Changed
+- `EntityAdmin` no longer sets `list_select_related = True` (deprecated in Django 6.1). The changelist joins the foreign keys named in `list_display`; set `list_select_related` on a subclass whose callables read `owner` or `lastmod_user`.
+- `EntityAdmin.get_actions()` accepts Django 6.1's `action_location` argument.
+- `erp_framework.api` needs django-admin-api-mcp 0.1.0a4 or later, which renamed its import package and app label from `admin_api` to `admin_api_mcp`: settings use `INSTALLED_APPS += ["admin_api_mcp"]` and `admin_api_mcp.middleware.ApiRequestMiddleware`. Install it with the new `api` extra (`django-erp-framework[api]`).
+- MCP dry runs validate only: they run the form, the inlines and `whole_changeform_validation` through the new `EntityAdmin.validate_changeform`, and skip `pre_save`, `post_save` and the `changeform_saved` signal.
+
+### Fixed
+- `erp_framework.api` works with the released django-admin-api-mcp 0.1.0: 1.8.0 imported `admin_api` and failed with `ModuleNotFoundError: No module named 'admin_api'`.
+- `erp_framework.reporting` sets `default_auto_field = BigAutoField` to match its migrations: projects on `DEFAULT_AUTO_FIELD = AutoField` no longer get a pending migration for `GroupReportPermission.id` and `UserReportPermission.id`.
 - Report pages, the reversion recover list and the reversion object history fill the `content_title` block: themes that render the page heading only from that block (django-jazzy-tabler) now show the report or page title.
 
 ## [1.8.0] - 2026-11-19
@@ -129,25 +155,28 @@ All notable changes to this project are/will be documented in this file.
 - Enhanced demo app and documentation
 
 ## [1.5.0] - 2023-05-28
-- A makeover and renaming the project to django-erp-framework.
+- A makeover and renaming the project to django-erp-framework. A breaking release: it is not compatible with earlier versions.
 
 
 ## [1.2.0] - 2020-11-24
 - Update slick_reporting to version >= 0.4
 
 ## [1.1.1]
-# Updated
+### Updated
 - Fixed duplicated `jazzmin` in installed apps in the project skeleton
 
 ## [1.1.0]
-# Updated
+### Updated
 - Fixed issues with documentation and project skeleton.
 
 ## [1.0.0]
-#Added
-- Reporting Engine is moved to its own new package [Slick Reporting](https://github.com/ra-systems/django-slick-reporting).   
+### Added
+- Reporting Engine is moved to its own new package [Slick Reporting](https://github.com/ra-systems/django-slick-reporting).
 - Framework no longer depends Postgres Database specifically.
-- Update underlying AdminLTE Theme to 3.0.5  
+- Update underlying AdminLTE Theme to 3.0.5
+- Dropped the in-house AdminLTE implementation in favor of `django-jazzmin`.
+- Highcharts support, the default charting library.
+- Reorganized documentation.
 
 
 ## [v0.1.1] - 2020-01-12

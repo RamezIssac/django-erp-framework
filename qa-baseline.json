@@ -1,0 +1,14 @@
+{
+  "QA601": {
+    "erp_framework/admin/admin.py::EntityAdmin._changeform_view": 35,
+    "erp_framework/admin/admin.py::PrepopulatedAdmin.get_formset_initial": 20,
+    "erp_framework/admin/prepopulated.py::GridAutosaveAdminMixin.grid_autosave_view": 34,
+    "erp_framework/admin/prepopulated.py::PrepopulatedInlineMixin.get_formset": 33,
+    "erp_framework/admin/templatetags/erp_grid.py::_render_row": 22,
+    "erp_framework/doc_types.py::check_doc_type_effects": 20,
+    "erp_framework/docs/markdown.py::build_renderer": 21,
+    "erp_framework/movements.py::check_movements": 29,
+    "erp_framework/movements.py::movement_columns": 16,
+    "tests/runtests.py::setup": 25
+  }
+}

@@ -50,6 +50,7 @@ extensions = [
     "sphinx.ext.coverage",
     "sphinx.ext.viewcode",
     "sphinx.ext.githubpages",
+    "myst_parser",
 ]
 autosummary_generate = True
 autoclass_content = "class"
