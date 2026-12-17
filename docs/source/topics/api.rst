@@ -177,8 +177,11 @@ publishes the admin tools only.
   spec's model and of the model it groups by.
   Its description, built per request by ``get_dynamic_report_description(request)``, carries the spec
   grammar (``spec_guide``: kinds, aggregation methods, time series patterns), ``spec_example`` and one
-  line per model the user may read: ``label (name): field, number#, date@, relation>label|description``,
-  with each label in the lowercase ``app_label.model_name`` form of ``list_models`` and ``resolve_entities``
+  line per model the user may read: ``label (name): field,number#,date@,relation>label|description``,
+  with each label in the lowercase ``app_label.model_name`` form of ``list_models`` and ``resolve_entities``.
+  A relation to the model of the field's own name prints without its label (``client>``), and the fields
+  every listed model has come once, on an ``every kind: id#,slug`` line ahead of the models. The line
+  carries all of that
   when that fits in ``report_tool_description_max_chars``, else only the number, date and relation
   fields, else every field without the descriptions, else the labels and descriptions, else the labels
   alone, else the agent calls
@@ -195,16 +198,21 @@ The server instructions route questions to reports: answer totals and balances w
 typed names with ``resolve_entities``, then call ``run_report``. ``run_report``'s description, built per
 request by ``get_report_catalog(request, room)``, ends with a catalog: one line per report the user may
 run, when there are at most ``report_catalog_max`` (40) of them. The whole description stays within
-``report_tool_description_max_chars`` (4096). The catalog prints each namespace once, on a line of its own
-(``client.``), followed by its reports by name: the code is ``namespace.name``, and ``run_report`` also
-takes the name alone when one report has it. Each line is enough for a plain run:
-``name: description|shape|params ...|order_by key=label|balance`` when that fits, else
-``name: question|shape|params ...|order_by keys|balance`` with the short question, else
-``name: question|shape|params ...|balance``, else ``name|shape|params ...|order_by keys|balance``, else
-``name|balance``, else the catalog is left out and the agent calls ``list_reports``. ``balance`` marks a
-report with a column that adds everything before ``start_date``, at every level.
-A grouped report without ``order_by`` keys says ``no order_by``. The header
-names the default dates most reports share as a default (``Without start_date/end_date a report covers
+``report_tool_description_max_chars`` (4096). The catalog prints each code prefix once, on a group line
+in brackets, followed by its reports by the rest of their code: the code is ``prefix + name``. The prefix
+is the namespace with its dot (``[client.]``), plus the first word of the name when two names of the
+namespace start with it (``[client.client-]`` for ``client.client-net-sales`` and
+``client.client-overview``). The group line also carries the params every report of the group takes
+(``[client.client-]client_id``), and a report line only its own. ``run_report`` also takes the name alone,
+as the catalog prints it or after the namespace, when one report has it; when several do, ``help`` lists
+their codes. Each line is enough for a plain run:
+``name|description|shape|params,...|^key=label,...|balance`` when that fits, else
+``name|question|shape|params,...|^keys,...|balance`` with the short question (without its question
+mark), else ``name|question|shape|params,...|balance``, else ``name|shape|params,...|^keys,...|balance``,
+else ``name|balance``, else the catalog is left out and the agent calls ``list_reports``. ``^`` starts the
+``order_by`` keys; a line without it at a level that prints them has none. ``balance`` marks a
+report with a column that adds everything before ``start_date``, at every level. The header
+names the default dates most reports share as a default (``Without dates a report covers
 2026-01-01 to today; any other window works.``); a line whose report differs ends with its own
 ``dates``. The description says to run a listed report directly, and that ``describe_report`` only adds
 its columns.
