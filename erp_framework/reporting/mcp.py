@@ -15,10 +15,12 @@ shape them; see "Row policy and help lines" in the docs). This module requires d
 and django-slick-reporting; erp_framework itself does not.
 """
 
+import collections
 import copy
 import datetime
 import difflib
 import json
+import re
 import statistics
 
 from django import forms
@@ -67,8 +69,9 @@ REPORT_TOOL_NAMES = frozenset(
     {"list_reports", "describe_report", "run_report", "list_dynamic_report_models", "run_dynamic_report"}
 )
 
-REPORT_INSTRUCTIONS = """
-7. Reports: run_report's description lists the reports you may run (else call list_reports). Run one \
+REPORTS_ITEM = "\n7. Reports: "
+REPORT_INSTRUCTIONS = REPORTS_ITEM + """\
+run_report's description lists the reports you may run (else call list_reports). Run one \
 with run_report, passing resolve_entities IDs as lists: {'client_id': [5]}; when none fits, \
 run_dynamic_report. For a top N or 'which X' question, run a report grouped by X with order_by ('-key' \
 for highest first) and a small max_rows, not detail rows to rank yourself. Name reports by title, columns by label.
@@ -77,20 +80,23 @@ because it groups by it.
 Note: answer totals and balances with a report, not summed list_objects rows, because hand sums hide \
 what the report leaves out."""
 
-# Catalog detail levels, richest first: run_report's description uses the first that fits.
-# {dates} is DEFAULT_DATES with the date range most reports share; a line names its own only when it differs.
-CATALOG_INTRO = "Reports you may run, each under its 'namespace.' line (code = namespace.name; "
+# Catalog detail levels, richest first: run_report's description uses the first that fits. {dates} is DEFAULT_DATES
+# with the dates most reports share. A '[code prefix]' line heads a group with the params all its reports take.
+CATALOG_INTRO = "Reports you may run, grouped under '[code prefix]shared params' (code = prefix + name; "
 BALANCE_MARK = "balance = includes all before start_date"
+ORDER_KEYS = "^order_by keys, none without ^"
 CATALOG_HEADERS = {
-    "questions": f"{CATALOG_INTRO}name: question|shape|params|order_by key=label|{BALANCE_MARK}).{{dates}}",
-    "short": f"{CATALOG_INTRO}name: question|shape|params|order_by keys|{BALANCE_MARK}).{{dates}}",
-    "brief": f"{CATALOG_INTRO}name: question|shape|params|{BALANCE_MARK}; list_reports has the order_by keys)."
+    "questions": f"{CATALOG_INTRO}name|question|shape|own params|^order_by key=label, none without ^|"
+    f"{BALANCE_MARK}).{{dates}}",
+    "short": f"{CATALOG_INTRO}name|question|shape|own params|{ORDER_KEYS}|{BALANCE_MARK}).{{dates}}",
+    "brief": f"{CATALOG_INTRO}name|question|shape|own params|{BALANCE_MARK}; list_reports has the order_by keys)."
     "{dates}",
-    "params": f"{CATALOG_INTRO}name|shape|params|order_by keys|{BALANCE_MARK}; list_reports has the questions)."
+    "params": f"{CATALOG_INTRO}name|shape|own params|{ORDER_KEYS}|{BALANCE_MARK}; list_reports has the questions)."
     "{dates}",
-    "codes": f"{CATALOG_INTRO}name|{BALANCE_MARK}; list_reports has questions, params and order_by keys):",
+    "codes": "Reports you may run, grouped under '[code prefix]' (code = prefix + name; "
+    f"name|{BALANCE_MARK}; list_reports has questions, params and order_by keys):",
 }
-DEFAULT_DATES = " Without start_date/end_date a report covers {dates}; any other window works."
+DEFAULT_DATES = " Without dates a report covers {dates}; any other window works."
 
 RUN_REPORT_DESCRIPTION = (
     "Run a report listed below (or by list_reports) directly; describe_report only adds columns. 'params' "
@@ -118,17 +124,20 @@ RUN_DYNAMIC_REPORT_DESCRIPTION = (
     f"Spec: {SPEC_GUIDE}"
 )
 # Dynamic catalog detail levels, richest first: run_dynamic_report's description uses the first that fits.
+FIELD_MARKS = "# number, @ date, > relation to the kind after it or of its name"
 DYNAMIC_CATALOG_HEADERS = {
-    "fields": "Kinds of record you may report on (report_model (name): fields|description; # number, @ date, "
-    "> relation to):",
-    "reportable": "Kinds of record you may report on (report_model (name): number #, date @ and relation > fields"
-    "|description):",
-    "fields_only": "Kinds of record you may report on (report_model (name): fields; # number, @ date, "
-    "> relation to; list_dynamic_report_models has their descriptions):",
+    "fields": f"Kinds of record you may report on (report_model (name): fields|description; {FIELD_MARKS}):",
+    "reportable": "Kinds of record you may report on (report_model (name): number, date, relation fields"
+    f"|description; {FIELD_MARKS}):",
+    "fields_only": f"Kinds of record you may report on (report_model (name): fields; {FIELD_MARKS}; "
+    "list_dynamic_report_models has their descriptions):",
     "models": "Kinds of record you may report on (report_model (name)|description; list_dynamic_report_models "
     "has their fields):",
     "names": "Kinds of record you may report on (list_dynamic_report_models has their fields and descriptions):",
 }
+
+# The first word of a report name with its separator, e.g. "client-" of "client-net-sales".
+NAME_WORD = re.compile(r"[^-_]+[-_](?=.)")
 
 # list_reports fields: the defaults route a question to a run, the others come with 'fields'.
 DEFAULT_ENTRY_FIELDS = ("report", "question", "params", "order_by")
@@ -136,8 +145,8 @@ CATALOG_ENTRY_FIELDS = ("report", "description", "question", "shape", "params", 
 
 REPORT_ARG = {
     "type": "string",
-    "description": "Report code exactly as listed in run_report's description or by list_reports "
-    "(e.g. 'client.balances'). "
+    "description": "Report code: its group's prefix + its name in run_report's description, or as list_reports "
+    "gives it (e.g. 'client.balances'). "
     "Tell the user the report's title, not its code.",
 }
 
@@ -222,14 +231,21 @@ class ReportToolsMixin:
             with self.translation_override(request):
                 models = list_dynamic_report_models(self, request, {})["models"]  # pragma: no mutate
         example = spec_example(models)
-        description = RUN_DYNAMIC_REPORT_DESCRIPTION + (f" Example: {json.dumps(example)}" if example else "")
+        description = RUN_DYNAMIC_REPORT_DESCRIPTION
+        if example:
+            description += f" Example: {json.dumps(example, separators=(',', ':'))}"
         room = self.report_tool_description_max_chars - len(description) - 2
-        catalog = fit_catalog(
-            DYNAMIC_CATALOG_HEADERS, lambda detail: [dynamic_catalog_line(entry, detail) for entry in models], room
-        )
+        catalog = fit_catalog(DYNAMIC_CATALOG_HEADERS, lambda detail: dynamic_catalog_lines(models, detail), room)
         if not (models and catalog):
             return f"{description} list_dynamic_report_models gives the kinds of record."
         return f"{description}\n\n{catalog}"
+
+    def get_instructions(self, request) -> str:
+        """The instructions with the reports item numbered after the items ahead of it: a site may send
+        fewer than the six of ``DEFAULT_INSTRUCTIONS`` (a read-only one drops the write items)."""
+        head, item, tail = super().get_instructions(request).partition(REPORTS_ITEM)
+        number = len(re.findall(r"^\d+\. ", head, re.MULTILINE)) + 1
+        return f"{head}\n{number}. Reports: {tail}" if item else head
 
     # --- registry ------------------------------------------------------------------------------
     def get_reports(self, request, code=None) -> list:
@@ -243,15 +259,19 @@ class ReportToolsMixin:
         if reports:
             return reports[0]
         codes = [report_class.get_report_code() for report_class in self.get_reports(request)]
-        named = [found for found in codes if found.rpartition(".")[2] == code]
+        prefixes = code_prefixes(codes)
+        named = [found for found in codes if code in (found.rpartition(".")[2], found[len(prefixes[found]):])]
         if len(named) == 1:
             return self.get_reports(request, named[0])[0]
         closest = difflib.get_close_matches(code, codes, n=1)
-        help_line = (
-            gettext("Closest report: run_report(report='%(code)s').") % {"code": closest[0]}
-            if closest
-            else gettext("Call list_reports for the codes you may run.")
-        )
+        if named:
+            help_line = gettext("Reports of that name: %(codes)s; pass one with its prefix.") % {
+                "codes": ", ".join(named)
+            }
+        elif closest:
+            help_line = gettext("Closest report: run_report(report='%(code)s').") % {"code": closest[0]}
+        else:
+            help_line = gettext("Call list_reports for the codes you may run.")
         raise NotFound(f"Unknown report {code!r}; call list_reports for the available codes.", help=[help_line])
 
     # --- tools ---------------------------------------------------------------------------------
@@ -546,56 +566,84 @@ def catalog_line(entry, detail="questions") -> str:
         return "|".join([entry["report"], *balance])
     parts = [entry["report"]]
     if detail in ("questions", "short", "brief"):
-        text = entry["description"] if detail == "questions" else entry["question"]
-        parts = [f"{entry['report']}: {' '.join(text.split())}"]
+        text = entry["description"] if detail == "questions" else entry["question"].rstrip("?")
+        parts.append(" ".join(text.split()))
     parts.append(entry["shape"])
     if entry["params"]:
-        parts.append(", ".join(entry["params"]))
+        parts.append(",".join(entry["params"]))
     if entry["order_by"] and detail != "brief":
         keys = entry["order_by"].items() if detail == "questions" else ((key, None) for key in entry["order_by"])
-        parts.append("order_by " + ", ".join(key if label is None else f"{key}={label}" for key, label in keys))
-    elif entry["shape"] != "list" and detail != "brief":
-        parts.append("no order_by")
+        parts.append("^" + ",".join(key if label is None else f"{key}={label}" for key, label in keys))
     parts += balance
     if entry["dates"]:
         parts.append(f"dates {entry['dates']}")
     return "|".join(parts)
 
 
+def code_prefixes(codes) -> dict:
+    """``{code: prefix}`` the catalog prints once per group: the namespace with its dot, plus the first word of
+    the name ('client-') when another name of the namespace starts with it."""
+    heads = {}
+    for code in codes:
+        namespace, dot, name = code.rpartition(".")
+        word = NAME_WORD.match(name)
+        heads[code] = (namespace + dot, word.group() if word else "")
+    shared = collections.Counter(heads.values())
+    return {code: namespace + word * (shared[namespace, word] > 1) for code, (namespace, word) in heads.items()}
+
+
 def catalog_lines(entries, detail) -> list:
-    """The catalog at ``detail``: each namespace once on a 'namespace.' line, then its reports by name."""
+    """The catalog at ``detail``: each group under a '[code prefix]' line carrying the params all its reports
+    take, then its reports by the rest of their code with their own params; codes without a prefix come first."""
+    prefixes = code_prefixes([entry["report"] for entry in entries])
     groups = {}
     for entry in entries:
-        namespace, _, name = entry["report"].rpartition(".")
-        groups.setdefault(namespace, []).append(catalog_line({**entry, "report": name}, detail))
-    return [
-        line
-        for namespace, lines in sorted(groups.items(), key=lambda group: bool(group[0]))
-        for line in ([f"{namespace}."] if namespace else []) + lines
-    ]
+        groups.setdefault(prefixes[entry["report"]], []).append(entry)
+    lines = []
+    for prefix, group in sorted(groups.items(), key=lambda item: bool(item[0])):
+        shared = [
+            name
+            for name in group[0]["params"]
+            if prefix and detail != "codes" and all(name in entry["params"] for entry in group)
+        ]
+        lines += [f"[{prefix}]{','.join(shared)}"] if prefix else []
+        for entry in group:
+            own = [name for name in entry["params"] if name not in shared]
+            lines.append(catalog_line({**entry, "report": entry["report"][len(prefix):], "params": own}, detail))
+    return lines
 
 
-def dynamic_catalog_line(entry, detail) -> str:
-    """A kind of record's line in run_dynamic_report's description at ``detail``, one of ``DYNAMIC_CATALOG_HEADERS``;
-    the name only when it is not the model's own name in words."""
+def catalog_fields(entry, detail) -> list:
+    """The fields of a kind of record as the dynamic catalog prints them at ``detail``: 'value#', 'date@',
+    'client>' for a relation to the kind of its name, 'category>app.kind' for one to another kind."""
+    fields = []
+    for field in entry["fields"] if detail in ("fields", "reportable", "fields_only") else ():
+        mark = "#" if field["is_numeric"] else "@" if field["is_date"] else ">" * field["is_relation"]
+        related = field.get("related_model", "") if mark == ">" else ""
+        if mark or detail != "reportable":
+            fields.append(field["name"] + mark + related * (not related.endswith(f".{field['name']}")))
+    return fields
+
+
+def dynamic_catalog_line(entry, detail, every=()) -> str:
+    """A kind of record's line in run_dynamic_report's description at ``detail``, one of ``DYNAMIC_CATALOG_HEADERS``,
+    without the fields in ``every``; the name only when it is not the model's own name in words."""
     line = entry["identifier"]
     if entry["verbose_name"].replace(" ", "").lower() != line.rpartition(".")[2]:
         line += f" ({entry['verbose_name']})"
-    if detail == "names":
-        return line
-    marks = {
-        field["name"]: "#" if field["is_numeric"] else "@" if field["is_date"] else ">" * field["is_relation"]
-        for field in entry["fields"]
-    }
-    relations = {field["name"]: field.get("related_model", "") for field in entry["fields"]}
-    names = [
-        name + mark + relations[name] * (mark == ">")
-        for name, mark in marks.items()
-        if detail in ("fields", "fields_only") or (mark and detail == "reportable")
-    ]
-    line = f"{line}: {', '.join(names)}" if names else line
-    description = entry.get("description") if detail != "fields_only" else None
+    names = [field for field in catalog_fields(entry, detail) if field not in every]
+    line = f"{line}: {','.join(names)}" if names else line
+    description = entry.get("description") if detail in ("fields", "reportable", "models") else None
     return f"{line}|{' '.join(description.split())}" if description else line
+
+
+def dynamic_catalog_lines(models, detail) -> list:
+    """The dynamic catalog at ``detail``: an 'every kind:' line with the fields all of ``models`` have, then a
+    line per kind with its other fields."""
+    fields = [catalog_fields(entry, detail) for entry in models]
+    every = [field for field in fields[0] if all(field in other for other in fields)] if len(models) > 1 else []
+    head = [f"every kind: {','.join(every)}"] if every else []
+    return head + [dynamic_catalog_line(entry, detail, every) for entry in models]
 
 
 def spec_example(models) -> dict | None:
@@ -1189,8 +1237,8 @@ def corrected_spec_help(site, request, spec, keys) -> list:
     entry = models.get(str(spec.get("report_model")).lower(), {"fields": []})
     grouped = next((f.get("related_model") for f in entry["fields"] if f["name"] == spec.get("group_by")), None)
     lines = [
-        gettext("Fields (# number, @ date, > relation to) of %(line)s")
-        % {"line": dynamic_catalog_line(found, "fields_only")}
+        gettext("Fields (%(marks)s) of %(line)s")
+        % {"marks": FIELD_MARKS, "line": dynamic_catalog_line(found, "fields_only")}
         for found in (entry, models.get(grouped))
         if found and found["fields"]
     ]

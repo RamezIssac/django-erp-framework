@@ -318,6 +318,23 @@ class ReportToolsTests(BaseTestData, TestCase):
 
         self.assertEqual(erp_mcp_site.instructions, DEFAULT_INSTRUCTIONS + REPORT_INSTRUCTIONS)
 
+    def test_reports_item_is_numbered_after_the_items_ahead_of_it(self):
+        from erp_framework.api import ERPMcpSite, erp_api_site
+        from erp_framework.reporting.mcp import REPORT_INSTRUCTIONS
+
+        request = RequestFactory().post("/mcp/")
+        request.user = self.user
+
+        def sent(instructions):
+            return ERPMcpSite(erp_api_site, name="numbered_mcp", instructions=instructions).get_instructions(request)
+
+        four = "Read only.\n1. list_models.\n2. describe_model.\n3. Views.\n4. Resolve names: 12. is no item."
+        text = sent(four + REPORT_INSTRUCTIONS + "\n9. Stays as written.")
+        self.assertEqual(text, four + REPORT_INSTRUCTIONS.replace("\n7. Reports: ", "\n5. Reports: ") + "\n9. Stays as written.")
+        self.assertIn("\n5. Reports: run_report's description lists the reports you may run", text)
+        self.assertEqual(sent("No items." + REPORT_INSTRUCTIONS), "No items." + REPORT_INSTRUCTIONS.replace("7.", "1.", 1))
+        self.assertEqual(sent(four), four)
+
     def test_report_description_falls_back_from_attribute_to_docstring_to_title(self):
         def description():
             out, err = self.call("list_reports", {"fields": ["description"]})
@@ -755,13 +772,13 @@ class ReportRoutingTests(BaseTestData, TestCase):
         _, _, catalog = description.partition("\n\nReports you may run")
         return catalog.splitlines()[1:] if catalog else None
 
-    def test_catalog_prints_each_namespace_once(self):
+    def test_catalog_prints_each_prefix_once_with_its_shared_params(self):
         lines = self.catalog(self.run_report_description())
-        namespaces = [line for line in lines if line.endswith(".")]
-        self.assertEqual(namespaces, ["client.", "product."])
-        self.assertEqual(lines.index("client."), 0)
+        groups = [line for line in lines if line.startswith("[")]
+        self.assertEqual(groups, ["[client.]client_id,product_id", "[product.]client_id,product_id"])
+        self.assertEqual(lines.index(groups[0]), 0)
         self.assertFalse([line for line in lines if line.startswith(("client.b", "product.t"))])
-        self.assertIn("total_sales: Product Sales|by product|client_id, product_id|", "\n".join(lines))
+        self.assertIn("\ntotal_sales|Product Sales|by product|^", "\n".join(lines))
 
     def test_a_report_runs_by_its_name_alone_when_one_report_has_it(self):
         out, err = self.call("run_report", {"report": "balances"})
@@ -780,6 +797,9 @@ class ReportRoutingTests(BaseTestData, TestCase):
         with mock.patch.object(type(erp_mcp_site), "get_reports", with_twin):
             out, err = self.call("run_report", {"report": "balances"})
             self.assertEqual((err, out["error"]), (True, "not_found"))
+            self.assertEqual(
+                out["help"], ["Reports of that name: client.balances, product.balances; pass one with its prefix."]
+            )
             self.assertEqual(self.call("run_report", {"report": "product.balances"})[0]["report"], "product.balances")
         self.assertEqual(self.call("run_report", {"report": "total_sales"})[0]["report"], "product.total_sales")
         dotted = type("Dotted", (ClientTotalBalance,), {"get_report_code": classmethod(lambda cls: "a.b.only")})
@@ -787,11 +807,83 @@ class ReportRoutingTests(BaseTestData, TestCase):
         with mock.patch.object(type(erp_mcp_site), "get_reports", with_twin):
             self.assertEqual(self.call("run_report", {"report": "only"})[0]["report"], "a.b.only")
 
+    def test_a_report_runs_by_its_catalog_name_under_a_shared_prefix(self):
+        from erp_framework.api import erp_mcp_site
+
+        codes = ("client.client-dues", "client.client-sales", "product.product-dues", "product.product-sold",
+                 "stock.in.item-count", "stock.in.item-value")
+        reports = [
+            type("Named", (ClientTotalBalance,), {"get_report_code": classmethod(lambda cls, code=code: code)})
+            for code in codes
+        ]
+
+        def named(site, request, code=None):
+            return [report for report in reports if code in (None, report.get_report_code())]
+
+        with mock.patch.object(type(erp_mcp_site), "get_reports", named):
+            self.assertEqual(self.call("run_report", {"report": "sales"})[0]["report"], "client.client-sales")
+            self.assertEqual(self.call("run_report", {"report": "client-sales"})[0]["report"], "client.client-sales")
+            self.assertEqual(self.call("run_report", {"report": "item-count"})[0]["report"], "stock.in.item-count")
+            out, err = self.call("run_report", {"report": "dues"})
+        self.assertEqual((err, out["error"]), (True, "not_found"))
+        self.assertEqual(
+            out["help"], ["Reports of that name: client.client-dues, product.product-dues; pass one with its prefix."]
+        )
+
     def test_catalog_lines_split_on_the_last_dot_and_put_bare_codes_first(self):
         from erp_framework.reporting.mcp import catalog_lines
 
-        entries = [{"report": code, "balance": code == "plain"} for code in ("client.x", "a.b.c", "plain", "client.y")]
-        self.assertEqual(catalog_lines(entries, "codes"), ["plain|balance", "client.", "x", "y", "a.b.", "c"])
+        codes = ("client.x", "a.b.c", "plain", "client.y")
+        entries = [{"report": code, "params": {"client_id": None}, "balance": code == "plain"} for code in codes]
+        self.assertEqual(catalog_lines(entries, "codes"), ["plain|balance", "[client.]", "x", "y", "[a.b.]", "c"])
+
+    def test_code_prefix_takes_a_first_word_two_names_share(self):
+        from erp_framework.reporting.mcp import code_prefixes
+
+        prefixes = {
+            "client.client-dues": "client.client-",
+            "client.client-net_sales": "client.client-",
+            "client.income-tax": "client.",
+            "client.client": "client.",
+            "tax_due": "tax_",
+            "tax_paid": "tax_",
+            "solo-x": "",
+            "stock.x-": "stock.",
+            "stock.x-y": "stock.",
+        }
+        self.assertEqual(code_prefixes(list(prefixes)), prefixes)
+
+    def test_catalog_group_line_carries_the_params_all_its_reports_take(self):
+        from erp_framework.reporting.mcp import catalog_lines
+
+        def entry(code, params, order_by=()):
+            return {
+                "report": code,
+                "description": "All about it.",
+                "question": "How much of X?",
+                "shape": "by client",
+                "params": dict.fromkeys(params),
+                "order_by": dict.fromkeys(order_by, "Total"),
+                "balance": False,
+                "dates": None,
+            }
+
+        entries = [
+            entry("client.client-dues", ("store_id", "client_id", "agent_id", "area_id"), ("due", "paid")),
+            entry("client.client-sales", ("client_id", "store_id")),
+            entry("plain", ("client_id",)),
+        ]
+        self.assertEqual(
+            catalog_lines(entries, "short"),
+            [
+                "plain|How much of X|by client|client_id",
+                "[client.client-]store_id,client_id",
+                "dues|How much of X|by client|agent_id,area_id|^due,paid",
+                "sales|How much of X|by client",
+            ],
+        )
+        self.assertEqual(catalog_lines(entries, "questions")[2], "dues|All about it.|by client|agent_id,area_id|^due=Total,paid=Total")
+        self.assertEqual(catalog_lines(entries, "codes"), ["plain", "[client.client-]", "dues", "sales"])
 
     def test_run_report_description_lists_the_users_reports(self):
         from erp_framework.api import erp_mcp_site
@@ -800,8 +892,8 @@ class ReportRoutingTests(BaseTestData, TestCase):
         description = self.run_report_description()
         self.assertTrue(
             description.startswith(
-                RUN_REPORT_DESCRIPTION + "\n\nReports you may run, each under its 'namespace.' line "
-                "(code = namespace.name; name: question|shape|params|order_by key=label|"
+                RUN_REPORT_DESCRIPTION + "\n\nReports you may run, grouped under '[code prefix]shared params' "
+                "(code = prefix + name; name|question|shape|own params|^order_by key=label, none without ^|"
                 "balance = includes all before start_date)."
             )
         )
@@ -809,23 +901,15 @@ class ReportRoutingTests(BaseTestData, TestCase):
         self.assertIn("Run a report listed below (or by list_reports) directly; describe_report only adds", description)
         self.assertIn("A top N or 'which X' is the report by X with order_by and max_rows N.", description)
         self.assertIn("(omitted: every record)", description)
-        self.assertNotIn("Without start_date/end_date", description)  # most reports here have no default dates
+        self.assertNotIn("Without dates", description)  # most reports here have no default dates
         self.assertIn("(omitted: the report's own order)", description)
         lines = self.catalog(description)
-        named = [line for line in lines if not line.endswith(".")]
+        named = [line for line in lines if not line.startswith("[")]
         self.assertEqual(len(named), len(self.call("list_reports")[0]["reports"]))
+        self.assertIn("balances|Clients Balances|by client|^balance=Closing Total,__total__=Sum of value|balance", lines)
+        self.assertIn(f"clientdatedstatement|Client dated statement|list|dates {year}-01-01 to today", lines)
         self.assertIn(
-            "balances: Clients Balances|by client|client_id, product_id|"
-            "order_by balance=Closing Total, __total__=Sum of value|balance",
-            lines,
-        )
-        self.assertIn(
-            f"clientdatedstatement: Client dated statement|list|client_id, product_id|dates {year}-01-01 to today",
-            lines,
-        )
-        self.assertIn(
-            "clientsalesmonthlyseries: Client Sales Monthly|by client monthly|client_id, product_id|no order_by|balance|"
-            f"dates {year}-01-01 to today",
+            f"clientsalesmonthlyseries|Client Sales Monthly|by client monthly|balance|dates {year}-01-01 to today",
             lines,
         )
         request = RequestFactory().post("/mcp/")
@@ -865,78 +949,75 @@ class ReportRoutingTests(BaseTestData, TestCase):
     def test_catalog_drops_detail_to_fit(self):
         from erp_framework.api import erp_mcp_site
 
-        dates = " Without start_date/end_date a report covers 2026-01-01 to today; any other window works.\n"
+        dates = " Without dates a report covers 2026-01-01 to today; any other window works.\n"
+        shared = "client_id,product_id"
         budget = len(self.run_report_description()) - 1
         with mock.patch.object(ClientTotalBalance, "report_question", "Who owes us money?", create=True), \
                 mock.patch("erp_framework.reporting.mcp.default_dates", return_value="2026-01-01 to today"):
             self.assertIn("|balance = includes all before start_date)." + dates, self.run_report_description())
-            intro = "Reports you may run, each under its 'namespace.' line (code = namespace.name; "
+            intro = "Reports you may run, grouped under '[code prefix]shared params' (code = prefix + name; "
             mark = "balance = includes all before start_date"
-            for header, line in (
+            keys = "^order_by keys, none without ^"
+            for header, line, group in (
                 (
-                    f"{intro}name: question|shape|params|order_by keys|{mark})." + dates,
-                    "balances: Who owes us money?|by client|client_id, product_id|order_by balance, __total__|balance",
+                    f"{intro}name|question|shape|own params|{keys}|{mark})." + dates,
+                    "balances|Who owes us money|by client|^balance,__total__|balance",
+                    shared,
                 ),
                 (
-                    f"{intro}name: question|shape|params|{mark}; list_reports has the order_by keys)." + dates,
-                    "balances: Who owes us money?|by client|client_id, product_id|balance",
+                    f"{intro}name|question|shape|own params|{mark}; list_reports has the order_by keys)." + dates,
+                    "balances|Who owes us money|by client|balance",
+                    shared,
                 ),
                 (
-                    f"{intro}name|shape|params|order_by keys|{mark}; list_reports has the questions)." + dates,
-                    "balances|by client|client_id, product_id|order_by balance, __total__|balance",
+                    f"{intro}name|shape|own params|{keys}|{mark}; list_reports has the questions)." + dates,
+                    "balances|by client|^balance,__total__|balance",
+                    shared,
                 ),
-                (f"{intro}name|{mark}; list_reports has questions, params and order_by keys):", "balances|balance"),
+                (
+                    "Reports you may run, grouped under '[code prefix]' (code = prefix + name; "
+                    f"name|{mark}; list_reports has questions, params and order_by keys):",
+                    "balances|balance",
+                    "",
+                ),
             ):
                 with mock.patch.object(type(erp_mcp_site), "report_tool_description_max_chars", budget):
                     description = self.run_report_description()
                 self.assertIn("\n\n" + header, description)
                 self.assertLessEqual(len(description), budget)
-                self.assertIn(line, self.catalog(description))
+                self.assertEqual(self.catalog(description)[:2], [f"[client.]{group}", line])
                 budget = len(description) - 1
 
-    def test_realistic_report_set_keeps_its_questions(self):
+    def test_sized_catalog_keeps_its_questions_and_order_by_keys(self):
         from erp_framework.api import erp_mcp_site
+        from erp_framework.reporting.mcp import CATALOG_HEADERS
 
-        # 27 reports sized like a downstream services ERP's catalog (codes up to 50 chars, up to 3 params)
-        bases = ("client", "treasury", "expense", "service", "servicecategory")
-        entries = [
-            {
-                "report": f"{base}.{base}-{('total', 'sales-monthly', 'detailed-statement')[n % 3]}",
-                "description": "Which clients bought the most services in the period, net of credit notes?",
-                "question": "How much did each client buy per month?",
-                "shape": ("list", f"by {base} monthly", f"by {base}")[n % 3],
-                "params": dict.fromkeys(("treasury_id", "expense_id", "liability_id") if n % 4 == 0 else ("treasury_id",)),
-                "order_by": dict.fromkeys(("total_value", "__balance__") if n % 2 else ()),
-                "balance": n % 4 == 0,
-                "dates": "1900-01-01 to today" if n == 7 else "2026-01-01 to today",
-            }
-            for n in range(27)
-            for base in [bases[n % 5]]
-        ]
-        reports = [ClientTotalBalance] * 27
+        from . import sized_catalog
+
+        entries = sized_catalog.reports()
+        reports = [ClientTotalBalance] * len(entries)
         with mock.patch.object(type(erp_mcp_site), "get_reports", lambda site, request, code=None: reports), \
                 mock.patch("erp_framework.reporting.mcp.report_entry", side_effect=entries):
             description = self.run_report_description()
         self.assertLessEqual(len(description), 4096)
-        self.assertIn(
-            "\n\nReports you may run, each under its 'namespace.' line (code = namespace.name; name: question|shape|"
-            "params|order_by keys|balance = includes all before start_date). Without start_date/end_date a "
-            "report covers 2026-01-01 to today; any other window works.\n",
-            description,
-        )
+        dates = " Without dates a report covers 2026-01-01 to today; any other window works."
+        self.assertIn("\n\n" + CATALOG_HEADERS["short"].format(dates=dates) + "\n", description)
         lines = self.catalog(description)
-        self.assertEqual(len(lines), 27 + len(bases))
+        self.assertEqual(len([line for line in lines if not line.startswith("[")]), 35)
         self.assertEqual(
             lines[:2],
-            [
-                "client.",
-                "client-total: How much did each client buy per month?|list|treasury_id, expense_id, liability_id|balance",
-            ],
+            ["[client.client-]client_id", "net-sales|Net sales per client, inside the date window|by client|^net_sales,balance|balance"],
         )
-        self.assertIn(
-            "expense-sales-monthly: How much did each client buy per month?|by expense monthly|treasury_id"
-            "|order_by total_value, __balance__|dates 1900-01-01 to today",
-            lines,
+        self.assertIn("service-sales|Which services did a client buy from us|by service|service_id|^net_sales_value", lines)
+        self.assertIn("[expense.expense-]treasury_id,expense_id,liability_id", lines)
+        self.assertIn("daily|How did spending move day by day|by expense daily|dates 2026-12-01 to today", lines)
+        self.assertEqual(
+            lines[lines.index("[expense.]"):][:2],
+            [
+                "[expense.]",
+                "income-expenses-profit-monthly|What were income, expenses and profit each month|monthly"
+                "|^net_sales,other_income,expenses,profit",
+            ],
         )
 
     def test_catalog_lists_only_reports_the_user_may_run(self):
@@ -947,9 +1028,8 @@ class ReportRoutingTests(BaseTestData, TestCase):
         self.assertEqual(
             lines,
             [
-                "client.",
-                "balances: Clients Balances|by client|client_id, product_id|"
-                "order_by balance=Closing Total, __total__=Sum of value|balance",
+                "[client.]client_id,product_id",
+                "balances|Clients Balances|by client|^balance=Closing Total,__total__=Sum of value|balance",
             ],
         )
 
@@ -1037,10 +1117,9 @@ SALES_BY_CLIENT = {
 
 
 # The key fact comes last, over two lines: the catalog keeps the whole description on one line.
-SALES_FIELDS = (
-    "Fields (# number, @ date, > relation to) of reporting_tests.simplesales (Sale): id#, slug, date@, value#, "
-    "quantity#, price#, client>reporting_tests.client, product>reporting_tests.product"
-)
+FIELD_MARKS = "# number, @ date, > relation to the kind after it or of its name"
+SALES_LINE = "reporting_tests.simplesales (Sale): slug,date@,value#,quantity#,price#,client>,product>"
+SALES_FIELDS = f"Fields ({FIELD_MARKS}) of {SALES_LINE.replace(': ', ': id#,')}"
 SPEC_EXAMPLE = (
     'Example: {"report_model": "reporting_tests.invoice", "group_by": "client", "columns": [{"method": "Sum", '
     '"field": "value", "name": "total"}], "date_field": "date", '
@@ -1051,7 +1130,8 @@ SPEC_EXAMPLE = (
 
 def listed_example(test) -> str:
     """The example in run_dynamic_report's description: the one list_dynamic_report_models returns."""
-    return "Example: " + json.dumps(test.call("list_dynamic_report_models")[0]["spec_example"])
+    example = test.call("list_dynamic_report_models")[0]["spec_example"]
+    return "Example: " + json.dumps(example, separators=(",", ":"))
 
 
 SALES_DESCRIPTION = "A sale to a client.\n    Credit notes are sales too: totals over sales include them."
@@ -1224,23 +1304,22 @@ class DynamicReportToolTests(BaseTestData, TestCase):
         )
         self.assertIn("method one of Avg, Count, Max, Min, Sum", description)
         self.assertIn("(annually, bi-weekly, daily, monthly, quarterly, semiannually, weekly)", description)
-        sales = "\nreporting_tests.simplesales (Sale): id#, slug, date@, value#, quantity#, price#, client>reporting_tests.client, product>reporting_tests.product"
-        self.assertIn(sales, description)
+        self.assertIn("\nevery kind: id#\n", description)
+        self.assertIn(f"\n{SALES_LINE}\n", description + "\n")
         self.assertLessEqual(len(description), 4096)
         with mock.patch.object(SimpleSalesAdmin, "get_exclude", lambda admin, request, obj=None: ("value", "client")):
             hidden = self.dynamic_description()
-        self.assertIn("reporting_tests.simplesales (Sale): id#, slug, date@, quantity#, price#, product>reporting_tests.product", hidden.splitlines())
+        self.assertIn("reporting_tests.simplesales (Sale): slug,date@,quantity#,price#,product>", hidden.splitlines())
 
     def test_dynamic_catalog_carries_each_model_description(self):
         with mock.patch.object(SimpleSalesAdmin, "mcp_description", SALES_DESCRIPTION, create=True):
             description = self.dynamic_description()
             models = {entry["identifier"]: entry for entry in self.call("list_dynamic_report_models")[0]["models"]}
         self.assertIn(
-            "reporting_tests.simplesales (Sale): id#, slug, date@, value#, quantity#, price#, client>reporting_tests.client, "
-            "product>reporting_tests.product|A sale to a client. Credit notes are sales too: totals over sales include them.",
+            f"{SALES_LINE}|A sale to a client. Credit notes are sales too: totals over sales include them.",
             description.splitlines(),
         )
-        self.assertIn("\nreporting_tests.client: id#, slug, name, notes\n", description)
+        self.assertIn("\nreporting_tests.client: slug,name,notes\n", description)
         self.assertEqual(models["reporting_tests.simplesales"]["description"], SALES_DESCRIPTION)
         self.assertNotIn("description", models["reporting_tests.client"])
 
@@ -1259,14 +1338,15 @@ class DynamicReportToolTests(BaseTestData, TestCase):
             fallback = self.dynamic_description(report_tool_description_max_chars=len(names) - 1)
         lines = reportable.splitlines()
         self.assertIn(
-            "Kinds of record you may report on (report_model (name): number #, date @ and relation > fields|description):",
+            "Kinds of record you may report on (report_model (name): number, date, relation fields|description; "
+            f"{FIELD_MARKS}):",
             lines,
         )
-        self.assertIn("reporting_tests.client: id#", lines)
-        self.assertIn("reporting_tests.journal: id#, date@, value#", lines)
+        self.assertIn("every kind: id#", lines)
+        self.assertIn("reporting_tests.client", lines)
+        self.assertIn("reporting_tests.journal: date@,value#", lines)
         self.assertIn(
-            "reporting_tests.simplesales (Sale): id#, date@, value#, quantity#, price#, client>reporting_tests.client, "
-            f"product>reporting_tests.product|{sales}",
+            f"reporting_tests.simplesales (Sale): date@,value#,quantity#,price#,client>,product>|{sales}",
             lines,
         )
         # A description too long for the room goes before the fields do.
@@ -1274,12 +1354,12 @@ class DynamicReportToolTests(BaseTestData, TestCase):
             fields_only = self.dynamic_description(report_tool_description_max_chars=len(full))
         lines = fields_only.splitlines()
         self.assertIn(
-            "Kinds of record you may report on (report_model (name): fields; # number, @ date, > relation to; "
+            f"Kinds of record you may report on (report_model (name): fields; {FIELD_MARKS}; "
             "list_dynamic_report_models has their descriptions):",
             lines,
         )
-        self.assertIn("reporting_tests.client: id#, slug, name, notes", lines)
-        self.assertIn(SALES_FIELDS.partition(" of ")[2], lines)
+        self.assertIn("reporting_tests.client: slug,name,notes", lines)
+        self.assertIn(SALES_LINE, lines)
         self.assertNotIn("Credit notes", fields_only)
         lines = models.splitlines()
         self.assertIn(DYNAMIC_CATALOG_HEADERS["models"], lines)
@@ -1297,6 +1377,27 @@ class DynamicReportToolTests(BaseTestData, TestCase):
         from erp_framework.api import erp_mcp_site
 
         self.assertEqual({t.name: t for t in erp_mcp_site.get_tools()}["run_dynamic_report"].description, without_models)
+
+    def test_sized_dynamic_catalog_lists_every_field(self):
+        from erp_framework.reporting.mcp import DYNAMIC_CATALOG_HEADERS
+
+        from . import sized_catalog
+
+        listed = {"models": sized_catalog.kinds()}
+        with mock.patch("erp_framework.reporting.mcp.list_dynamic_report_models", return_value=listed):
+            description = self.dynamic_description()
+        self.assertLessEqual(len(description), 4096)
+        lines = description.splitlines()
+        self.assertEqual(
+            lines[-13:-9],
+            [
+                DYNAMIC_CATALOG_HEADERS["fields_only"],
+                "every kind: id#,slug,notes",
+                "cash.expense: name",
+                "cash.expensemovement: date@,value#,treasury>,tax_rate#,expense>,liability>",
+            ],
+        )
+        self.assertIn("service.service: name,category>service.servicecategory,billing_unit,price#", lines)
 
     def test_tool_lookup_skips_the_catalogs(self):
         from erp_framework.api import erp_mcp_site
@@ -1320,6 +1421,36 @@ class DynamicReportToolTests(BaseTestData, TestCase):
         loose = {"name": "owner", "is_numeric": False, "is_date": False, "is_relation": True}
         self.assertEqual(dynamic_catalog_line({**entry, "fields": [loose]}, "reportable"), "a.beehive: owner>")
         self.assertEqual(dynamic_catalog_line({**entry, "verbose_name": "hive"}, "names"), "a.beehive (hive)")
+
+    def test_dynamic_catalog_names_a_relation_target_and_shared_fields_once(self):
+        from erp_framework.reporting.mcp import dynamic_catalog_line, dynamic_catalog_lines
+
+        def field(name, related=None, **marks):
+            flags = {"is_numeric": False, "is_date": False, "is_relation": bool(related), **marks}
+            return {"name": name, **flags, **({"related_model": related} if related else {})}
+
+        pk, day, note = field("id", is_numeric=True), field("day", is_date=True), field("note")
+        sale = {
+            "identifier": "shop.sale",
+            "verbose_name": "sale",
+            "fields": [pk, day, field("client", "crm.client"), field("seller", "crm.agent"), note],
+        }
+        counted = {**sale, "fields": [field("rep", "crm.agent", is_numeric=True), field("buyer", "crm.myclient")]}
+        self.assertEqual(dynamic_catalog_line(counted, "fields"), "shop.sale: rep#,buyer>crm.myclient")
+        client = {"identifier": "crm.client", "verbose_name": "client", "fields": [pk, note, day], "description": "Buys."}
+        self.assertEqual(dynamic_catalog_line(sale, "fields"), "shop.sale: id#,day@,client>,seller>crm.agent,note")
+        self.assertEqual(dynamic_catalog_line(sale, "fields", every=["id#", "note"]), "shop.sale: day@,client>,seller>crm.agent")
+        self.assertEqual(
+            dynamic_catalog_lines([sale, client], "fields"),
+            ["every kind: id#,day@,note", "shop.sale: client>,seller>crm.agent", "crm.client|Buys."],
+        )
+        self.assertEqual(
+            dynamic_catalog_lines([sale, client], "reportable"),
+            ["every kind: id#,day@", "shop.sale: client>,seller>crm.agent", "crm.client|Buys."],
+        )
+        self.assertEqual(dynamic_catalog_lines([sale, client], "models"), ["shop.sale", "crm.client|Buys."])
+        self.assertEqual(dynamic_catalog_lines([client], "fields_only"), ["crm.client: id#,note,day@"])
+        self.assertEqual(dynamic_catalog_lines([], "fields"), [])
 
     def test_malformed_spec_types_are_invalid_params(self):
         for spec in (
@@ -1894,7 +2025,7 @@ class ReportAnswerTests(BaseTestData, TestCase):
         from erp_framework.api import erp_mcp_site
         from erp_framework.reporting.mcp import corrected_spec_help
 
-        client_fields = "Fields (# number, @ date, > relation to) of reporting_tests.client: id#, slug, name, notes"
+        client_fields = f"Fields ({FIELD_MARKS}) of reporting_tests.client: id#,slug,name,notes"
         out, err = self.call("run_dynamic_report", {"spec": {**SALES_BY_CLIENT, "columns": ["nam"]}})
         self.assertEqual((err, out["help"]), (True, [SALES_FIELDS, client_fields]))
         out, err = self.call("run_dynamic_report", {"spec": {**SALES_BY_CLIENT, "kind": "list", "group_by": None, "columns": ["valu"]}})
