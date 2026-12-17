@@ -69,8 +69,9 @@ REPORT_TOOL_NAMES = frozenset(
     {"list_reports", "describe_report", "run_report", "list_dynamic_report_models", "run_dynamic_report"}
 )
 
-REPORT_INSTRUCTIONS = """
-7. Reports: run_report's description lists the reports you may run (else call list_reports). Run one \
+REPORTS_ITEM = "\n7. Reports: "
+REPORT_INSTRUCTIONS = REPORTS_ITEM + """\
+run_report's description lists the reports you may run (else call list_reports). Run one \
 with run_report, passing resolve_entities IDs as lists: {'client_id': [5]}; when none fits, \
 run_dynamic_report. For a top N or 'which X' question, run a report grouped by X with order_by ('-key' \
 for highest first) and a small max_rows, not detail rows to rank yourself. Name reports by title, columns by label.
@@ -238,6 +239,13 @@ class ReportToolsMixin:
         if not (models and catalog):
             return f"{description} list_dynamic_report_models gives the kinds of record."
         return f"{description}\n\n{catalog}"
+
+    def get_instructions(self, request) -> str:
+        """The instructions with the reports item numbered after the items ahead of it: a site may send
+        fewer than the six of ``DEFAULT_INSTRUCTIONS`` (a read-only one drops the write items)."""
+        head, item, tail = super().get_instructions(request).partition(REPORTS_ITEM)
+        number = len(re.findall(r"^\d+\. ", head, re.MULTILINE)) + 1
+        return f"{head}\n{number}. Reports: {tail}" if item else head
 
     # --- registry ------------------------------------------------------------------------------
     def get_reports(self, request, code=None) -> list:
@@ -609,11 +617,11 @@ def catalog_fields(entry, detail) -> list:
     """The fields of a kind of record as the dynamic catalog prints them at ``detail``: 'value#', 'date@',
     'client>' for a relation to the kind of its name, 'category>app.kind' for one to another kind."""
     fields = []
-    for field in entry["fields"] if "fields" in detail or detail == "reportable" else ():
+    for field in entry["fields"] if detail in ("fields", "reportable", "fields_only") else ():
         mark = "#" if field["is_numeric"] else "@" if field["is_date"] else ">" * field["is_relation"]
         related = field.get("related_model", "") if mark == ">" else ""
         if mark or detail != "reportable":
-            fields.append(field["name"] + mark + related * (related.rpartition(".")[2] != field["name"]))
+            fields.append(field["name"] + mark + related * (not related.endswith(f".{field['name']}")))
     return fields
 
 

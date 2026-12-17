@@ -318,6 +318,23 @@ class ReportToolsTests(BaseTestData, TestCase):
 
         self.assertEqual(erp_mcp_site.instructions, DEFAULT_INSTRUCTIONS + REPORT_INSTRUCTIONS)
 
+    def test_reports_item_is_numbered_after_the_items_ahead_of_it(self):
+        from erp_framework.api import ERPMcpSite, erp_api_site
+        from erp_framework.reporting.mcp import REPORT_INSTRUCTIONS
+
+        request = RequestFactory().post("/mcp/")
+        request.user = self.user
+
+        def sent(instructions):
+            return ERPMcpSite(erp_api_site, name="numbered_mcp", instructions=instructions).get_instructions(request)
+
+        four = "Read only.\n1. list_models.\n2. describe_model.\n3. Views.\n4. Resolve names: 12. is no item."
+        text = sent(four + REPORT_INSTRUCTIONS + "\n9. Stays as written.")
+        self.assertEqual(text, four + REPORT_INSTRUCTIONS.replace("\n7. Reports: ", "\n5. Reports: ") + "\n9. Stays as written.")
+        self.assertIn("\n5. Reports: run_report's description lists the reports you may run", text)
+        self.assertEqual(sent("No items." + REPORT_INSTRUCTIONS), "No items." + REPORT_INSTRUCTIONS.replace("7.", "1.", 1))
+        self.assertEqual(sent(four), four)
+
     def test_report_description_falls_back_from_attribute_to_docstring_to_title(self):
         def description():
             out, err = self.call("list_reports", {"fields": ["description"]})
@@ -793,7 +810,8 @@ class ReportRoutingTests(BaseTestData, TestCase):
     def test_a_report_runs_by_its_catalog_name_under_a_shared_prefix(self):
         from erp_framework.api import erp_mcp_site
 
-        codes = ("client.client-dues", "client.client-sales", "product.product-dues", "product.product-sold")
+        codes = ("client.client-dues", "client.client-sales", "product.product-dues", "product.product-sold",
+                 "stock.in.item-count", "stock.in.item-value")
         reports = [
             type("Named", (ClientTotalBalance,), {"get_report_code": classmethod(lambda cls, code=code: code)})
             for code in codes
@@ -805,6 +823,7 @@ class ReportRoutingTests(BaseTestData, TestCase):
         with mock.patch.object(type(erp_mcp_site), "get_reports", named):
             self.assertEqual(self.call("run_report", {"report": "sales"})[0]["report"], "client.client-sales")
             self.assertEqual(self.call("run_report", {"report": "client-sales"})[0]["report"], "client.client-sales")
+            self.assertEqual(self.call("run_report", {"report": "item-count"})[0]["report"], "stock.in.item-count")
             out, err = self.call("run_report", {"report": "dues"})
         self.assertEqual((err, out["error"]), (True, "not_found"))
         self.assertEqual(
@@ -841,7 +860,7 @@ class ReportRoutingTests(BaseTestData, TestCase):
             return {
                 "report": code,
                 "description": "All about it.",
-                "question": "How much?",
+                "question": "How much of X?",
                 "shape": "by client",
                 "params": dict.fromkeys(params),
                 "order_by": dict.fromkeys(order_by, "Total"),
@@ -850,20 +869,20 @@ class ReportRoutingTests(BaseTestData, TestCase):
             }
 
         entries = [
-            entry("client.client-dues", ("store_id", "client_id", "agent_id"), ("due", "paid")),
+            entry("client.client-dues", ("store_id", "client_id", "agent_id", "area_id"), ("due", "paid")),
             entry("client.client-sales", ("client_id", "store_id")),
             entry("plain", ("client_id",)),
         ]
         self.assertEqual(
             catalog_lines(entries, "short"),
             [
-                "plain|How much|by client|client_id",
+                "plain|How much of X|by client|client_id",
                 "[client.client-]store_id,client_id",
-                "dues|How much|by client|agent_id|^due,paid",
-                "sales|How much|by client",
+                "dues|How much of X|by client|agent_id,area_id|^due,paid",
+                "sales|How much of X|by client",
             ],
         )
-        self.assertEqual(catalog_lines(entries, "questions")[2], "dues|All about it.|by client|agent_id|^due=Total,paid=Total")
+        self.assertEqual(catalog_lines(entries, "questions")[2], "dues|All about it.|by client|agent_id,area_id|^due=Total,paid=Total")
         self.assertEqual(catalog_lines(entries, "codes"), ["plain", "[client.client-]", "dues", "sales"])
 
     def test_run_report_description_lists_the_users_reports(self):
@@ -1416,6 +1435,8 @@ class DynamicReportToolTests(BaseTestData, TestCase):
             "verbose_name": "sale",
             "fields": [pk, day, field("client", "crm.client"), field("seller", "crm.agent"), note],
         }
+        counted = {**sale, "fields": [field("rep", "crm.agent", is_numeric=True), field("buyer", "crm.myclient")]}
+        self.assertEqual(dynamic_catalog_line(counted, "fields"), "shop.sale: rep#,buyer>crm.myclient")
         client = {"identifier": "crm.client", "verbose_name": "client", "fields": [pk, note, day], "description": "Buys."}
         self.assertEqual(dynamic_catalog_line(sale, "fields"), "shop.sale: id#,day@,client>,seller>crm.agent,note")
         self.assertEqual(dynamic_catalog_line(sale, "fields", every=["id#", "note"]), "shop.sale: day@,client>,seller>crm.agent")

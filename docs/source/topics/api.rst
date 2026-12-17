@@ -218,7 +218,9 @@ names the default dates most reports share as a default (``Without dates a repor
 its columns.
 
 Claude Code keeps 4,096 characters of server instructions and of each tool description (16,384 once
-the tool is loaded through tool search). The instructions keep only the routing rules.
+the tool is loaded through tool search). The instructions keep only the routing rules. The reports item
+is numbered after the items ahead of it (``get_instructions``): ``7.`` after the six default items,
+``5.`` on a site whose instructions carry four.
 
 Narrow the reports, or change the row limits, in a subclass:
 
