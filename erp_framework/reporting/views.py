@@ -2,6 +2,7 @@ import logging
 
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 from django.http import JsonResponse, HttpResponseRedirect
 from django.template.defaultfilters import capfirst
 from django.urls import reverse
@@ -11,6 +12,7 @@ from slick_reporting.forms import (
 from slick_reporting.views import ReportViewBase, SlickReportingListViewMixin
 
 from erp_framework.base import app_settings
+from erp_framework.doc_types import for_entity
 from erp_framework.reporting.printing import HTMLPrintingClass
 
 logger = logging.getLogger("erp_framework.reporting")
@@ -67,34 +69,22 @@ class ReportView(ReportViewBase):
 
         return context
 
-    # def get_doc_types_q_filters(self):
-    #     if self.doc_type_plus_list or self.doc_type_minus_list:
-    #         return (
-    #             [Q(**{f"{self.doc_type_field_name}__in": self.doc_type_plus_list})]
-    #             if self.doc_type_plus_list
-    #             else []
-    #         ), (
-    #             [Q(**{f"{self.doc_type_field_name}__in": self.doc_type_minus_list})]
-    #             if self.doc_type_minus_list
-    #             else []
-    #         )
-    #
-    #     from erp_framework.doc_types import doc_type_registry
-    #
-    #     if self.base_model:
-    #         value = doc_type_registry.get(self.base_model)
-    #
-    #         return (
-    #             [Q(**{f"{self.doc_type_field_name}__in": value["plus_list"]})]
-    #             if value["plus_list"]
-    #             else []
-    #         ), (
-    #             [Q(**{f"{self.doc_type_field_name}__in": value["minus_list"]})]
-    #             if value["minus_list"]
-    #             else []
-    #         )
-    #
-    #     return [], []
+    def get_doc_types_q_filters(self) -> tuple[list[Q], list[Q]]:
+        """
+        Return the plus and minus filters. On a movements model they filter its ``type`` column by the
+        report's lists, or by ``for_entity()`` of the view's entity when the report sets neither list.
+        """
+        model = self.get_report_model()
+        entity = getattr(model, "movements_entity", None)
+        if entity is None:
+            return super().get_doc_types_q_filters()
+        plus, minus = self.doc_type_plus_list, self.doc_type_minus_list
+        if not (plus or minus):
+            plus, minus = for_entity(entity, model.movements_field)
+        if not (plus or minus):
+            return [], []
+        # type__in=[] matches no row: an empty side adds 0 (slick 1.5.1 runs an empty side unfiltered).
+        return [Q(type__in=plus or [])], [Q(type__in=minus or [])]
 
     @classmethod
     def get_base_model_name(cls):

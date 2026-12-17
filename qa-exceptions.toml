@@ -1,0 +1,5 @@
+[[exception]]
+function = "erp_framework/docs/settings.py"
+rule = "QA403"
+reason = "Module docstring is the reference list of the ERP_DOCS_* settings, one entry per setting."
+date = 2026-12-11

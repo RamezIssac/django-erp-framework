@@ -34,6 +34,12 @@ Pages may start with a YAML block between ``---`` fences::
 ``title`` (default: first ``#`` heading, else the humanized slug) and
 ``order`` (default: 100) drive the page list; ``perms`` is a list of Django
 permissions (see ``erp_framework.docs.access`` for how they are enforced).
+
+Release notes
+-------------
+Pages under ``whats-new/`` (``RELEASE_NOTES_DIR``) are release notes, one page
+per version. They are left out of the page list and shown together on the
+What's new page.
 """
 
 import logging
@@ -58,6 +64,7 @@ FRONT_MATTER_RE = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*\r?\n?", re.DO
 HEADING_RE = re.compile(r"^#\s+(?P<title>.+?)\s*$", re.MULTILINE)
 
 DEFAULT_ORDER = 100
+RELEASE_NOTES_DIR = "whats-new"
 
 
 @dataclass
@@ -75,6 +82,11 @@ class Page:
     def directory(self):
         """The slug's directory component ("" for top-level pages)."""
         return posixpath.dirname(self.slug)
+
+    @property
+    def is_release_note(self):
+        """Whether the page lives under the release-notes directory."""
+        return self.slug.startswith(RELEASE_NOTES_DIR + "/")
 
 
 def _language_codes():

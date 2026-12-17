@@ -19,7 +19,6 @@ from django.test import TestCase, TransactionTestCase
 from django.test.selenium import SeleniumTestCaseBase
 from django.test.utils import get_runner
 
-# from django.utils.deprecation import RemovedInDjango31Warning
 from django.utils.log import DEFAULT_LOGGING
 
 try:
@@ -30,10 +29,12 @@ else:
     # Ignore informational warnings from QuerySet.explain().
     warnings.filterwarnings("ignore", r"\(1003, *", category=MySQLdb.Warning)
 
-# Make deprecation warnings errors to ensure no usage of deprecated features.
-# warnings.simplefilter('error', RemovedInDjango31Warning)
-# Make runtime warning errors to ensure no usage of error prone patterns.
-warnings.simplefilter("error", RuntimeWarning)
+# Make deprecated features, leaked resources and error prone patterns errors.
+for category in (DeprecationWarning, PendingDeprecationWarning, ResourceWarning, RuntimeWarning):
+    warnings.simplefilter("error", category)
+# A warning raised in a finalizer (an unclosed file) cannot fail its test: fail the run.
+unraisable = []
+sys.unraisablehook = lambda hook_args: (unraisable.append(hook_args), sys.__unraisablehook__(hook_args))
 # Ignore known warnings in test dependencies.
 warnings.filterwarnings(
     "ignore", "'U' mode is deprecated", DeprecationWarning, module="docutils.io"
@@ -113,7 +114,7 @@ def get_test_modules():
         SUBDIRS_TO_SKIP.append("gis_tests")
 
     for modpath, dirpath in discovery_paths:
-        for f in os.scandir(dirpath):
+        for f in sorted(os.scandir(dirpath), key=lambda entry: entry.name):
             if (
                 "." not in f.name
                 and os.path.basename(f.name) not in SUBDIRS_TO_SKIP
@@ -141,8 +142,9 @@ def setup(verbosity, test_labels, parallel):
         test_labels_set.add(".".join(bits))
 
     if verbosity >= 1:
-        msg = "Testing against ERP framework installed in '%s'" % os.path.dirname(
-            django.__file__
+        msg = "Testing against ERP framework installed in '%s' on %s" % (
+            os.path.dirname(django.__file__),
+            connection.vendor,
         )
         max_parallel = 1  # default_test_processes() if parallel == 0 else parallel
         if max_parallel > 1:
@@ -200,7 +202,6 @@ def setup(verbosity, test_labels, parallel):
         # "auth": None,
         # "contenttypes": None,
         "sessions": None,
-        "reversion": None,
     }
     log_config = copy.deepcopy(DEFAULT_LOGGING)
     # Filter out non-error logging so we don't have to capture it in lots of
@@ -591,5 +592,5 @@ if __name__ == "__main__":
             options.tags,
             options.exclude_tags,
         )
-        if failures:
+        if failures or unraisable:
             sys.exit(1)

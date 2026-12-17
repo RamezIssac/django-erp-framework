@@ -177,6 +177,24 @@ class ReportToolsTests(BaseTestData, TestCase):
             out = self.run_report("client.balances", {"client_id": [self.client1.pk]})
         self.assertEqual([row[1] for row in out["rows"]], ["Client 1"])
 
+    def test_param_check_leaves_the_report_form_alone(self):
+        from erp_framework.reporting.mcp import report_view
+
+        form_class = report_view(RequestFactory().get("/"), ClientTotalBalance).get_form_class()
+        one_client = Client.objects.filter(pk=self.client1.pk)
+        with (
+            mock.patch.object(ClientTotalBalance, "form_class", form_class),
+            mock.patch.object(ClientAdmin, "get_queryset", lambda admin, request: one_client),
+        ):
+            self.run_report("client.balances", {"client_id": [self.client1.pk]})
+        self.assertEqual(form_class.base_fields["client_id"].widget.choices.queryset.count(), Client.objects.count())
+
+    def test_report_permission_denied_is_permission_denied(self):
+        with mock.patch.object(ClientTotalBalance, "run", side_effect=PermissionDenied("slick says no")):
+            out, err = self.call("run_report", {"report": "client.balances"})
+        self.assertTrue(err, out)
+        self.assertEqual(out["error"], "permission_denied")
+
     def test_instructions_route_questions_to_reports(self):
         from erp_framework.api import erp_mcp_site
 
@@ -255,7 +273,8 @@ class ReportToolsTests(BaseTestData, TestCase):
         self.assertEqual([r["report"] for r in out["reports"]], ["client.balances"])
 
     def test_model_view_permission_grants_its_reports(self):
-        self.limited_user.user_permissions.add(Permission.objects.get(codename="view_client"))
+        view_client = Permission.objects.get(codename="view_client", content_type__app_label="reporting_tests")
+        self.limited_user.user_permissions.add(view_client)
         out, err = self.call("list_reports", {"fields": ["base_model"]}, user=self.limited_user)
         self.assertFalse(err, out)
         self.assertTrue(out["reports"])
@@ -1151,8 +1170,14 @@ class DynamicReportToolTests(BaseTestData, TestCase):
         self.assertFalse(err, out)
         self.assertEqual([c["name"] for c in out["columns"]], ["name", "sales"])
         sales = {row[0]: row[1] for row in out["rows"]}
-        self.assertEqual(sales["Client 1"], "300")
+        self.assertEqual(Decimal(sales["Client 1"]), 300)
         self.assertEqual(out["totals"], {"sales": format(sum(Decimal(v) for v in sales.values() if v), "f")})
+
+    def test_unknown_time_series_column_is_invalid(self):
+        spec = {**SALES_BY_CLIENT, "date_field": "date", "time_series_pattern": "monthly", "time_series_columns": ["nope"]}
+        out, err = self.call("run_dynamic_report", {"spec": spec})
+        self.assertTrue(err, out)
+        self.assertEqual(out["error"], "invalid_params")
 
     def test_time_series_and_date_range(self):
         spec = {
@@ -1168,7 +1193,7 @@ class DynamicReportToolTests(BaseTestData, TestCase):
         out, err = self.call("run_dynamic_report", {"spec": spec})
         self.assertFalse(err, out)
         self.assertEqual(out["row_count"], 1)
-        self.assertEqual(out["rows"][0][1:], ["100", "100"])
+        self.assertEqual([Decimal(v) for v in out["rows"][0][1:]], [100, 100])
 
     def test_list_kind_with_max_rows(self):
         spec = {"report_model": "reporting_tests.SimpleSales", "kind": "list", "columns": ["date", "value"]}
@@ -1543,8 +1568,8 @@ class DynamicReportToolTests(BaseTestData, TestCase):
         with mock.patch.object(SimpleSalesAdmin, "get_queryset", lambda admin, request: two_clients):
             out, err = self.call("run_dynamic_report", {"spec": SALES_BY_CLIENT})
         self.assertFalse(err, out)
-        self.assertEqual({row[0]: row[1] for row in out["rows"]}, {"Client 1": "300", "Client 2": "600"})
-        self.assertEqual(out["totals"], {"sales": "900"})
+        self.assertEqual({row[0]: Decimal(row[1]) for row in out["rows"]}, {"Client 1": 300, "Client 2": 600})
+        self.assertEqual(Decimal(out["totals"]["sales"]), 900)
 
         one_client = Client.objects.filter(pk=self.client1.pk)
         two_ids = {"client_id__in": [self.client1.pk, self.client2.pk]}
@@ -1553,7 +1578,7 @@ class DynamicReportToolTests(BaseTestData, TestCase):
                 with self.subTest(spec=spec):
                     out, err = self.call("run_dynamic_report", {"spec": spec})
                     self.assertFalse(err, out)
-                    self.assertEqual(out["rows"], [["Client 1", "300"]])
+                    self.assertEqual([[name, Decimal(sales)] for name, sales in out["rows"]], [["Client 1", 300]])
 
     def test_fields_hidden_by_the_admin_are_rejected(self):
         hidden = ("type", "client", "value")
@@ -1601,6 +1626,7 @@ class DynamicReportToolTests(BaseTestData, TestCase):
             ("crosstab_field", {**sales, "crosstab_field": "product", "crosstab_columns": ["__total__"]}, ("product",)),
             ("crosstab_columns", {**sales, "crosstab_field": "product", "crosstab_columns": [aggregate]}, ("value",)),
             ("filters", {**sales, "filters": {"product": self.product1.pk}}, ("product",)),
+            ("filters", {**sales, "filters": {"product__in": [self.product1.pk]}}, ("product",)),
         ]
         for key, spec, hidden in cases:
             with self.subTest(key=key):
@@ -1705,6 +1731,18 @@ class EntityListRowsTests(BaseTestData, TestCase):
         self.assertFalse(err, out)
         self.assertEqual(out["columns"], ["id", "name", "slug", "notes"])
         self.assertIn("Client 1", {row[1] for row in out["rows"]})
+
+    def test_api_list_rows_keep_the_title_without_a_name_field(self):
+        from erp_framework.admin.admin import EntityAdmin
+        from erp_framework.sites import erp_admin_site
+
+        from .models import Order
+
+        request = RequestFactory().get("/")
+        request.user, request.is_api = self.user, True
+        list_display = EntityAdmin(Order, erp_admin_site).get_list_display(request)
+        self.assertIn("get_enhanced_obj_title", list_display)
+        self.assertNotIn("name", list_display)
 
     def test_html_changelist_keeps_the_title_column(self):
         from erp_framework.sites import erp_admin_site

@@ -1,3 +1,4 @@
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from django.contrib.auth.models import Permission
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import translation
+from django.utils.translation import gettext_lazy
 
 from erp_framework.docs import pages as docs_pages
 
@@ -321,6 +323,8 @@ class DocsViewTest(TestCase):
                     )
                 )
                 self.assertEqual(response.status_code, expected)
+                if expected == 200:
+                    self.assertEqual(b"".join(response.streaming_content), PNG_BYTES)
 
     def test_asset_view_never_serves_markdown_sources(self):
         self.client.force_login(self.superuser)
@@ -466,6 +470,68 @@ class AdminGuideLinkTest(TestCase):
         self.assertIn('data-bs-navbar-position="vertical"', response.content.decode())
 
 
+@override_settings(ROOT_URLCONF="docs_tests.urls_both_sites")
+class BackLinkBothSitesTest(TestCase):
+    """A project that mounts both admin sites: the back link targets the ERP site."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff = User.objects.create_user(
+            username="staff-both", password="x", is_staff=True
+        )
+
+    def test_back_link_returns_to_the_erp_admin_site(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("erp_docs:index"))
+        self.assertEqual(response.status_code, 200)
+        from pyquery import PyQuery as pq
+
+        self.assertEqual(pq(response.content)("#erp-docs-topbar a.btn").attr("href"), "/")
+
+
+@override_settings(
+    ROOT_URLCONF="docs_tests.urls",
+    ERP_DOCS_SOURCE_DIRS=[],
+    ERP_DOCS_AUTODISCOVER=False,
+)
+class GuideChromeTranslationTest(TestCase):
+    """The guide chrome and its title follow the active language."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff = User.objects.create_user(
+            username="staff-i18n", password="x", is_staff=True
+        )
+
+    def get_index(self, language):
+        """Render the guide index with ``language`` active."""
+        self.client.force_login(self.staff)
+        with translation.override(language):
+            return self.client.get(reverse("erp_docs:index")).content.decode()
+
+    def test_chrome_strings_in_arabic(self):
+        content = self.get_index("ar")
+        for text in (
+            "دليل المستخدم",
+            "العودة إلى التطبيق",
+            "تغيير التصفّح",
+            "لا توجد صفحات متاحة.",
+            "لا توجد صفحات توثيق متاحة بعد.",
+        ):
+            with self.subTest(text=text):
+                self.assertIn(text, content)
+        self.assertNotIn("Back to the application", content)
+
+    @override_settings(ERP_DOCS_TITLE=gettext_lazy("User guide"))
+    def test_lazy_title_follows_the_language(self):
+        from pyquery import PyQuery as pq
+
+        for language, title in (("en", "User guide"), ("ar", "دليل المستخدم")):
+            with self.subTest(language=language):
+                dom = pq(self.get_index(language))
+                self.assertEqual(dom("#erp-docs-topbar .navbar-text").text(), title)
+
+
 class LanguageSubdirTest(TestCase):
     """Resolution honors a per-language subdirectory of a source."""
 
@@ -489,6 +555,12 @@ class LanguageSubdirTest(TestCase):
             page = docs_pages.get_page("guide")
             self.assertEqual(page.title, "Using the app")
 
+    def test_english_subdir_serves_english_and_falls_back_to_root(self):
+        write_page(self.module_dir, "en/guide.md", meta={"title": "English guide"})
+        with translation.override("en"):
+            self.assertEqual(docs_pages.get_page("guide").title, "English guide")
+            self.assertEqual(docs_pages.get_page("inventory").title, "Inventory (customized)")
+
     def test_shadowing_spans_languages(self):
         # The client project's page shadows the module page in every
         # language; the client project provides its own translations.
@@ -499,3 +571,101 @@ class LanguageSubdirTest(TestCase):
     def test_language_dirs_are_not_pages(self):
         slugs = docs_pages.get_pages()
         self.assertNotIn("ar/guide", slugs)
+
+
+@override_settings(ROOT_URLCONF="docs_tests.urls")
+class WhatsNewTest(TestCase):
+    """Release notes under ``whats-new/`` render together on the What's new page."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff = User.objects.create_user(username="staff-notes", password="x", is_staff=True)
+        cls.privileged = User.objects.create_user(
+            username="privileged-notes", password="x", is_staff=True
+        )
+        cls.privileged.user_permissions.add(
+            Permission.objects.get(
+                codename="view_secretdocument", content_type__app_label="docs_tests"
+            )
+        )
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.source = Path(tmp.name)
+        write_page(self.source, "guide.md", body="# Guide")
+        for version, marker in (("1.9.0", "NINE"), ("1.10.0", "TEN"), ("0.9", "OLD")):
+            write_page(self.source, f"whats-new/{version}.md", body=f"# {version}\n\n{marker}")
+        write_page(self.source, "whats-new/inventory/3.1.0.md", body="# Inventory 3.1.0\n\nINVENTORY")
+        write_page(self.source, "whats-new/2.0.0.md", meta={"perms": [PERM]}, body="# 2.0.0\n\nSECRET")
+        write_page(self.source, "ar/whats-new/1.10.0.md", body="# 1.10.0\n\nعشرة")
+        override = override_settings(ERP_DOCS_SOURCE_DIRS=[str(self.source)])
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def get_whats_new(self, user):
+        """The What's new page as ``user``."""
+        self.client.force_login(user)
+        response = self.client.get(reverse("erp_docs:whats_new"))
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
+
+    def assert_in_order(self, content, markers):
+        """Every marker is in ``content``, in the given order."""
+        positions = [content.index(marker) for marker in markers]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_url_and_title(self):
+        from pyquery import PyQuery as pq
+
+        self.assertEqual(reverse("erp_docs:whats_new"), "/docs/whats-new/")
+        self.assertEqual(pq(self.get_whats_new(self.staff))("title").text(), "What's new | User guide")
+
+    def test_newest_version_first_then_subdirectories(self):
+        content = self.get_whats_new(self.staff)
+        self.assert_in_order(content, ["TEN", "NINE", "OLD", "INVENTORY"])
+        self.assertNotIn("SECRET", content)
+
+    def test_page_perms_apply_to_release_notes(self):
+        content = self.get_whats_new(self.privileged)
+        self.assert_in_order(content, ["SECRET", "TEN", "NINE", "OLD", "INVENTORY"])
+
+    def test_language_subdir_shadows_a_release_note(self):
+        with translation.override("ar"):
+            content = self.get_whats_new(self.staff)
+        self.assertIn("عشرة", content)
+        self.assertNotIn("TEN", content)
+        self.assertIn("NINE", content)
+        self.assertIn("ما الجديد", content)
+
+    def test_release_notes_have_one_entry_in_the_page_list(self):
+        from pyquery import PyQuery as pq
+
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("erp_docs:page", kwargs={"page_path": "guide"}))
+        nav = pq(response.content)("#erp-docs-navigation .nav-link")
+        self.assertEqual([pq(link).text() for link in nav], ["Guide", "What's new"])
+        self.assertEqual(nav.eq(1).attr("href"), reverse("erp_docs:whats_new"))
+
+    def test_whats_new_entry_is_active_on_its_page(self):
+        from pyquery import PyQuery as pq
+
+        active = pq(self.get_whats_new(self.staff))("#erp-docs-navigation .nav-link.active")
+        self.assertEqual(active.text(), "What's new")
+
+    def test_a_release_note_is_still_a_page(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("erp_docs:page", kwargs={"page_path": "whats-new/1.9.0"}))
+        self.assertContains(response, "NINE")
+
+    def test_empty_state_without_release_notes(self):
+        shutil.rmtree(self.source / "whats-new")
+        shutil.rmtree(self.source / "ar")
+        content = self.get_whats_new(self.staff)
+        self.assertIn("No release notes are available yet.", content)
+        self.assertNotIn("erp-docs-whats-new", content)
+
+    @override_settings(ERP_DOCS_ACCESS_FUNCTION="docs_tests.helpers.deny_all")
+    def test_denied_guide_access_answers_404(self):
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(reverse("erp_docs:whats_new")).status_code, 404)
