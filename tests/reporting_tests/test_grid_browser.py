@@ -30,6 +30,17 @@ XMLHttpRequest.prototype.send = function (body) {
 };
 """
 
+# Counts autosave sends.
+COUNT_SENDS = """
+window.__sends = 0;
+var grid = window.erpPrepopulatedGrid.Grid.prototype;
+var post = grid.post;
+grid.post = function (values) {
+  window.__sends++;
+  return post.call(this, values);
+};
+"""
+
 # Every autosave send answers 503.
 FAIL_SERVER = """
 window.__sends = 0;
@@ -65,14 +76,13 @@ class GridAutosaveBrowserTest(SeleniumTestCase, StaticLiveServerTestCase):
         self.selenium.get(self.live_server_url + "/static/erp_framework/js/save_shortcuts.js")
         self.selenium.add_cookie({"name": "sessionid", "value": self.client.cookies["sessionid"].value})
 
-    def wait_until(self, condition, timeout=10):
-        """Wait until ``condition(driver)`` is true."""
-        WebDriverWait(self.selenium, timeout, poll_frequency=0.05).until(condition)
+    def wait_until(self, condition):
+        """Wait up to 10 s until ``condition(driver)`` is true."""
+        WebDriverWait(self.selenium, 10, poll_frequency=0.05).until(condition)
 
     def open(self, url_name, *args):
-        """Load an admin page and wait for its scripts."""
+        """Load an admin page."""
         self.selenium.get(self.live_server_url + reverse(f"erp_framework:{url_name}", args=args))
-        self.wait_until(lambda d: d.execute_script("return document.readyState") == "complete")
 
     def open_journal(self, retry_delays):
         """Open the journal sheet's tab with short retry delays (ms)."""
@@ -80,9 +90,9 @@ class GridAutosaveBrowserTest(SeleniumTestCase, StaticLiveServerTestCase):
         self.selenium.find_element(By.XPATH, "//button[@role='tab'][normalize-space()='Journal items']").click()
         self.selenium.execute_script(f"window.erpPrepopulatedGrid.network.retryDelays = {retry_delays};")
 
-    def cell(self, index, name="data"):
-        """A sheet input by row index and field name."""
-        return self.selenium.find_element(By.NAME, f"journalitem_set-{index}-{name}")
+    def cell(self, index):
+        """A row's data cell."""
+        return self.selenium.find_element(By.NAME, f"journalitem_set-{index}-data")
 
     def commit(self, index, value):
         """Replace a row's data cell value and leave the cell (fires change)."""
@@ -96,7 +106,7 @@ class GridAutosaveBrowserTest(SeleniumTestCase, StaticLiveServerTestCase):
 
     def wait_for_status(self, text):
         """Wait until the sheet status line contains ``text``."""
-        self.wait_until(lambda d: text in self.status(d), timeout=10)
+        self.wait_until(lambda d: text in self.status(d))
 
     def status(self, driver):
         """The sheet status line text (also when its tab is hidden)."""
@@ -145,9 +155,7 @@ class GridAutosaveBrowserTest(SeleniumTestCase, StaticLiveServerTestCase):
 
     def test_validation_error_is_not_retried(self):
         self.open_journal([100])
-        self.selenium.execute_script("window.__sends = 0; var p = window.erpPrepopulatedGrid.Grid.prototype;"
-                                     "var post = p.post; p.post = function (v) { window.__sends++;"
-                                     " return post.call(this, v); };")
+        self.selenium.execute_script(COUNT_SENDS)
         # Over data's max_length of 100; the browser's maxlength would cut typed text.
         self.selenium.execute_script(
             "var cell = arguments[0]; cell.value = 'x'.repeat(101);"

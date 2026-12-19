@@ -684,8 +684,8 @@
       self.inflight--;
       row.classList.remove("erp-row-saving");
       // No response: retry until the network is back. A server error: retry a few times.
-      var retries = network.retryDelays.length;
-      if (result.status === 0 || (result.status >= 500 && attempt < retries)) return self.retryRow(row, attempt);
+      var retryServer = result.status >= 500 && attempt < network.retryDelays.length;
+      if (result.status === 0 || retryServer) return self.retryRow(row, attempt);
       self.waitingRow = null;
       self.clearErrors(row);
       var data = result.data || {};
