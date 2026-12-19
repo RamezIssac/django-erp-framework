@@ -111,7 +111,7 @@ def _is_view_source(model):
 
 def view_sources():
     """Return the transaction models backed by a view of their own, sorted by label."""
-    models = transaction_models(include_proxies=False)
+    models = transaction_models(include_proxies=False)  # pragma: no mutate (None is False here)
     return sorted(filter(_is_view_source, models), key=lambda model: model._meta.label_lower)
 
 
