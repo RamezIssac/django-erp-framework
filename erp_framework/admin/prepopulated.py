@@ -124,7 +124,8 @@ class SheetRowFormMixin:
             if bound.name not in self.changed_data:
                 cleaned.pop(bound.name, None)
             elif bound.field.has_changed(bound.initial, hidden.value_from_datadict(self.data, self.files, name)):
-                self.add_error(bound.name, gettext("Changed by someone else after this page was loaded. Open the document again to see the saved value."))
+                message = gettext("Changed by someone else after this page was loaded. Open the document again to see the saved value.")
+                self.add_error(bound.name, message)
         return cleaned
 
 
@@ -251,16 +252,15 @@ class PrepopulatedInlineMixin:
         return existing + len(initial)
 
     def get_formset(self, request, obj=None, **kwargs):
-        FormSet = super().get_formset(request, obj, form=self.get_sheet_row_form(kwargs.pop("form", self.form)), **kwargs)
+        form = self.get_sheet_row_form(kwargs.pop("form", self.form))
+        FormSet = super().get_formset(request, obj, form=form, **kwargs)
         inline, req = self, request
 
         class PrepopulatedFormSet(FormSet):
             def __init__(self, *args, **kw):
                 is_bound = (args[0] if args else kw.get("data")) is not None
                 if not is_bound and "initial" not in kw:
-                    initial = inline.get_prepopulated_initial(req, obj)
-                    if initial:
-                        kw["initial"] = initial
+                    kw["initial"] = inline.get_prepopulated_initial(req, obj) or None
                 super().__init__(*args, **kw)
                 if is_bound:
                     lock_document(self.instance)  # rows are read after it: saves compare and write in turn
