@@ -20,6 +20,7 @@ from erp_framework.movements import (
     drop_movement_views,
     drop_movement_views_before_migrate,
     present_sources,
+    source_view_sql,
 )
 from erp_framework.management.commands.rebuild_movement_views import Command as RebuildCommand
 from erp_framework.reporting.views import ReportView
@@ -34,10 +35,12 @@ from .models import (
     Sale,
     SaleReturn,
     ServiceInvoice,
+    TillCount,
+    TillShortfall,
     Treasury,
     TreasuryMovements,
 )
-from .test_movements_migrate import CUSTOMER_VIEW, TREASURY_VIEW, movement_views
+from .test_movements_migrate import CUSTOMER_VIEW, SOURCE_VIEW, TREASURY_VIEW, movement_views
 
 
 def at(day):
@@ -168,6 +171,13 @@ class MovementsReportTests(TestCase):
             self.debit_credit(TreasuryMovements, Treasury), {"Till": (540, 15)}
         )
 
+    def test_view_source_rows_count_with_their_sign(self):
+        """Till counts reach the treasury balance as credit through the TillShortfall view, with no migrate."""
+        TillCount.objects.create(treasury=self.till, date=at(datetime.date(2026, 3, 3)), shortfall=7)
+        TillCount.objects.create(treasury=self.till, date=at(datetime.date(2026, 3, 4)), shortfall=0)
+        self.assertIn(("tillshortfall", 7), TreasuryMovements.objects.values_list("type", "value"))
+        self.assertEqual(self.debit_credit(TreasuryMovements, Treasury), {"Till": (540, 22)})
+
     def test_documented_report_class_filters_by_the_movement_types(self):
         plus, minus = CustomerBalance().get_doc_types_q_filters()
         self.assertEqual(plus, [Q(type__in=["sale", "serviceinvoice"])])
@@ -214,13 +224,13 @@ class MovementsReportTests(TestCase):
     def test_rebuild_command_reports_each_view_on_its_own_line(self):
         out = StringIO()
         call_command("rebuild_movement_views", stdout=out)
-        self.assertIn("Rebuilt erp_movements_movements_tests_treasury over 1 source table(s).", out.getvalue().splitlines())
+        self.assertIn("Rebuilt erp_movements_movements_tests_treasury over 2 source table(s).", out.getvalue().splitlines())
         self.assertTrue(RebuildCommand.help)
 
     def test_rebuild_command_sql_is_each_view_over_its_present_sources(self):
         out = StringIO()
         call_command("rebuild_movement_views", "--sql", stdout=out)
-        expected = "".join(
+        expected = source_view_sql(TillShortfall, connection) + ";\n" + "".join(
             build_movements_sql(movements_model, connection, present_sources(movements_model, connection)[0]) + ";\n"
             for movements_model in (CustomerMovements, TreasuryMovements)
         )
@@ -230,7 +240,7 @@ class MovementsReportTests(TestCase):
     def test_drop_keeps_other_views(self):
         with connection.cursor() as cursor:
             cursor.execute('CREATE VIEW "reporting_snapshot" AS SELECT 1 AS "id"')
-        self.assertEqual(drop_movement_views(), [CUSTOMER_VIEW, TREASURY_VIEW])
+        self.assertEqual(drop_movement_views(), [CUSTOMER_VIEW, TREASURY_VIEW, SOURCE_VIEW])
         self.assertIn("reporting_snapshot", movements._views_and_tables(connection)[0])
 
     def test_drop_removes_views_under_the_legacy_ledger_name(self):
@@ -238,7 +248,7 @@ class MovementsReportTests(TestCase):
             cursor.execute('CREATE VIEW "erp_ledger_movements_tests_customer" AS SELECT 1 AS "id"')
         self.assertEqual(
             drop_movement_views(),
-            ["erp_ledger_movements_tests_customer", CUSTOMER_VIEW, TREASURY_VIEW],
+            ["erp_ledger_movements_tests_customer", CUSTOMER_VIEW, TREASURY_VIEW, SOURCE_VIEW],
         )
         self.assertEqual(movements._views_and_tables(connection)[0] & {"erp_ledger_movements_tests_customer"}, set())
 
@@ -246,7 +256,7 @@ class MovementsReportTests(TestCase):
         for verbosity, lines in (
             (None, []),
             (1, []),
-            (2, [f"  Movements view {CUSTOMER_VIEW}: 2 source table(s)", f"  Movements view {TREASURY_VIEW}: 1 source table(s)"]),
+            (2, [f"  Movements view {CUSTOMER_VIEW}: 2 source table(s)", f"  Movements view {TREASURY_VIEW}: 2 source table(s)"]),
         ):
             with self.subTest(verbosity=verbosity):
                 out = StringIO()
@@ -273,6 +283,19 @@ class MovementsReportTests(TestCase):
             with self.subTest(patch=patch.attribute), patch:
                 created = create_movement_views(verbosity=0)
                 self.assertEqual([name for name, _present, _missing in created], [TREASURY_VIEW])
+
+    def test_router_decides_each_source_view(self):
+        """A router refusing TillShortfall on this database leaves its view out of the treasury view."""
+        allow_migrate = movements.router.allow_migrate
+
+        def no_till_shortfall(using, app_label, **hints):
+            refused = (using, app_label, hints.get("model_name")) == ("default", "movements_tests", "tillshortfall")
+            return not refused and allow_migrate(using, app_label, **hints)
+
+        with mock.patch.object(movements.router, "allow_migrate", no_till_shortfall):
+            created = dict((name, missing) for name, _present, missing in create_movement_views(verbosity=0))
+        self.assertEqual(created[TREASURY_VIEW], [TillShortfall])
+        self.assertNotIn(SOURCE_VIEW, movements._views_and_tables(connection)[0])
 
     def test_migrate_receivers_run_once_per_command(self):
         configs = _migrated_app_configs()

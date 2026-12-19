@@ -48,7 +48,7 @@ class ForEntityTests(SimpleTestCase):
     def test_treasury_types_include_the_payment_subclass(self):
         self.assertEqual(
             for_entity(Treasury, "treasury"),
-            DocTypes(plus=["cashin", "customerpayment"], minus=["cash-out"]),
+            DocTypes(plus=["cashin", "customerpayment"], minus=["cash-out", "tillshortfall"]),
         )
 
     def test_neutral_effect_is_left_out(self):
@@ -84,7 +84,7 @@ class DocTypeRegistryBugTests(SimpleTestCase):
     def test_declaring_class_keeps_its_own_doc_type(self):
         # Before: @doc_type_registry.register returned None and replaced the decorated class.
         self.assertEqual(CashOut.get_doc_type(), "cash-out")
-        self.assertEqual(for_entity(Treasury).minus, ["cash-out"])
+        self.assertEqual(for_entity(Treasury).minus, ["cash-out", "tillshortfall"])
 
     def test_inheritance_adds_overrides_and_removes_without_mutating_bases(self):
         # Before: set/append/remove unpacked the stored dict and raised or corrupted it.

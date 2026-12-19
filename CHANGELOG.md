@@ -3,6 +3,7 @@ All notable changes to this project are/will be documented in this file.
 
 ## [Unreleased]
 ### Added
+- View-backed movement sources: an unmanaged `TransactionModel` with a classmethod `movement_view_sql(connection)` returning `(sql, params)` (a compiled queryset over a table of the project) is a source of the movements views. `post_migrate` creates its view, parameters inlined, before the movements views, and `pre_migrate` drops it after them. A view whose table is not migrated yet is left out and reported. `rebuild_movement_views --sql` prints these views first. See "View-backed sources" in the document types topic.
 - `erp_framework.reporting.mcp.ReportToolsMixin`, mixed into `ERPMcpSite`: read-only MCP tools `list_reports`, `describe_report`, `run_report`, `list_dynamic_report_models` and `run_dynamic_report`, scoped by `report_access_function`, token scopes and each model admin's `get_queryset(request)` and shown fields. They need django-slick-reporting's headless runner, `compact_response` and `dynamic_report`; without them `ERPMcpSite` publishes the admin tools only. See the API docs, "Reports over MCP".
 - The report tools' server instructions send foreign-key report parameters to `resolve_entities` with `models` set to the parameter's model (`params` in `list_reports`, `x-related-model` in `describe_report`).
 - `run_dynamic_report` and `list_dynamic_report_models` honour the MCP site's `excluded_models` (also passed to slick as `excluded_models`).

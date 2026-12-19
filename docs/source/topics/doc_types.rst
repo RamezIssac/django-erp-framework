@@ -152,11 +152,11 @@ A report targets the movements model like any model, with the doc types of the e
 
 The SQL is generated from the models and rebuilt by ``migrate``:
 
-- ``pre_migrate`` drops every ``erp_movements_*`` view. Migrations then alter the source tables on
-  Postgres and SQLite with movements views present.
-- ``post_migrate`` creates the views again from the current models. A source whose table or
-  column is not migrated yet (a partial ``migrate <app>``) is left out and reported; the next full
-  ``migrate`` adds it.
+- ``pre_migrate`` drops every ``erp_movements_*`` view, then the views of the view-backed sources.
+  Migrations then alter the source tables on Postgres and SQLite with movements views present.
+- ``post_migrate`` creates the view-backed sources, then the movements views, from the current
+  models. A source whose table, view or column is not migrated yet (a partial ``migrate <app>``) is
+  left out and reported; the next full ``migrate`` adds it.
 - ``manage.py rebuild_movement_views`` drops and recreates them; ``--sql`` prints the statements.
 
 A new transaction class needs no report change. A subclass of a declared class inherits its
@@ -165,6 +165,64 @@ creates it, and joins the report lists with one ``doc_type_effects`` line.
 
 Note: declare the effect on the new transaction class and not in the report lists, because
 ``for_entity()`` derives every report's lists from that one declaration.
+
+View-backed sources
+-------------------
+
+A project whose records live in a table that is not a transaction (journal lines, imported
+statements) can still move an entity. It declares an unmanaged ``TransactionModel`` over a view of
+its own, with the entity foreign keys and ``doc_type_effects`` of any transaction class, and a
+classmethod ``movement_view_sql(connection)`` that returns the view's SELECT as ``(sql, params)``.
+The framework creates that view before the movements views at every ``migrate``, and the model is
+then a source like any table: ``for_entity()`` lists its type and the movements view of each entity
+it points to reads it.
+
+.. code-block:: python
+
+        # cash/models.py
+        from django.db.models import CharField, F, Value
+        from django.db.models.functions import Cast
+        from erp_framework.base.models import TransactionModel
+        from erp_framework.doc_types import MINUS
+
+
+        class TillCount(models.Model):  # a plain table, filled by the till sheet
+            treasury = models.ForeignKey(Treasury, on_delete=models.CASCADE)
+            date = models.DateTimeField()
+            shortfall = models.DecimalField(max_digits=19, decimal_places=2, default=0)
+
+
+        class TillShortfall(TransactionModel):
+            treasury = models.ForeignKey(Treasury, on_delete=models.DO_NOTHING, db_constraint=False)
+            doc_type_effects = {"treasury": MINUS}  # a credit in the treasury balance
+
+            class Meta:
+                managed = False
+                db_table = "cash_tillshortfall"  # the view
+
+            @classmethod
+            def movement_view_sql(cls, connection):
+                rows = TillCount.objects.filter(shortfall__gt=0).values(
+                    "id",
+                    "date",
+                    "treasury_id",
+                    slug=Cast("id", CharField(max_length=50)),
+                    type=Value(cls.get_doc_type()),
+                    value=F("shortfall"),
+                )
+                return rows.query.get_compiler(connection=connection).as_sql()
+
+- The view gives the columns the movements views read: the primary key, ``date``, ``slug``,
+  ``type``, ``value`` and the entity foreign keys, each typed like the model field. Extra columns
+  named by ``extra_columns`` come from the view too.
+- The parameters are written into the view as literals: a setting read in ``movement_view_sql``
+  keeps its value until the next ``migrate``.
+- A view that reads a table not migrated yet is left out and reported like a missing table.
+- ``makemigrations`` records an unmanaged ``CreateModel``, and the view is never stored: it reads
+  its table live.
+
+Note: run ``migrate`` after changing a setting that ``movement_view_sql`` reads, not only a restart,
+because the view holds the value written at the last ``migrate``.
 
 Movements views support PostgreSQL and SQLite.
 
