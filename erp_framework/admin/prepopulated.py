@@ -102,6 +102,12 @@ class ReadOnlyEntityWidget(forms.Widget):
         )
 
 
+def lock_document(document):
+    """Lock a saved document's row until the transaction ends (inside ``atomic`` only)."""
+    if document.pk is not None and transaction.get_connection().in_atomic_block:
+        list(type(document)._default_manager.select_for_update().filter(pk=document.pk).values_list("pk"))
+
+
 class SheetRowFormMixin:
     """Row form of a prepopulated sheet: a saved row takes only the cells changed on the posting page."""
 
@@ -245,10 +251,7 @@ class PrepopulatedInlineMixin:
         return existing + len(initial)
 
     def get_formset(self, request, obj=None, **kwargs):
-        form = kwargs.pop("form", self.form)
-        if not issubclass(form, SheetRowFormMixin):
-            form = type(form)(form.__name__, (SheetRowFormMixin, form), {})
-        FormSet = super().get_formset(request, obj, form=form, **kwargs)
+        FormSet = super().get_formset(request, obj, form=self.get_sheet_row_form(kwargs.pop("form", self.form)), **kwargs)
         inline, req = self, request
 
         class PrepopulatedFormSet(FormSet):
@@ -259,10 +262,8 @@ class PrepopulatedInlineMixin:
                     if initial:
                         kw["initial"] = initial
                 super().__init__(*args, **kw)
-                parent = self.instance
-                if is_bound and parent.pk is not None and transaction.get_connection().in_atomic_block:
-                    # Rows are read after this lock: saves of one document compare and write in turn.
-                    list(type(parent)._default_manager.select_for_update().filter(pk=parent.pk).values_list("pk"))
+                if is_bound:
+                    lock_document(self.instance)  # rows are read after it: saves compare and write in turn
 
             def _saved_by_entity(self):
                 """Saved items of this document not posted as initial forms, by entity pk."""
@@ -294,6 +295,13 @@ class PrepopulatedInlineMixin:
 
         PrepopulatedFormSet.__name__ = FormSet.__name__
         return PrepopulatedFormSet
+
+    @staticmethod
+    def get_sheet_row_form(form):
+        """``form`` with ``SheetRowFormMixin`` mixed in."""
+        if issubclass(form, SheetRowFormMixin):
+            return form
+        return type(form)(form.__name__, (SheetRowFormMixin, form), {})
 
     # ── Fields ───────────────────────────────────────────────────────────
 
@@ -593,6 +601,15 @@ class GridAutosaveAdminMixin:
         data[f"{prefix}-0-id"] = str(existing_pk or "")
         return data
 
+    @staticmethod
+    def _autosave_values(display):
+        """The saved row's values; a cell with an original answers in the original's format (what a Save posts)."""
+        values = {}
+        for bound in display:
+            widget = bound.field.hidden_widget() if bound.field.show_hidden_initial else bound.field.widget
+            values[bound.name] = widget.format_value(bound.value())
+        return values
+
     def grid_autosave_view(self, request):
         if request.method != "POST":
             return HttpResponseNotAllowed(["POST"])
@@ -658,14 +675,7 @@ class GridAutosaveAdminMixin:
             self.save_formset(request, ParentForm(instance=obj), formset, change=True)
             item = formset.forms[0].instance if formset.forms[0].instance.pk else existing
 
-        values = {}
-        if item is not None and item.pk:
-            display = FormSet.form(instance=item, prefix=row)
-            for name in display.fields:
-                bound = display[name]
-                # A cell with an original answers in the original's format (the value a Save posts back).
-                widget = bound.field.hidden_widget() if bound.field.show_hidden_initial else bound.field.widget
-                values[name] = widget.format_value(bound.value())
+        values = self._autosave_values(FormSet.form(instance=item, prefix=row)) if item is not None and item.pk else {}
         opts = self.model._meta
         return JsonResponse(
             {
