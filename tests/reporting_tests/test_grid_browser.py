@@ -41,12 +41,12 @@ grid.post = function (values) {
 };
 """
 
-# Every autosave send answers 503.
+# Every autosave send answers 500.
 FAIL_SERVER = """
 window.__sends = 0;
 window.erpPrepopulatedGrid.Grid.prototype.post = function () {
   window.__sends++;
-  return Promise.resolve({ status: 503, data: null });
+  return Promise.resolve({ status: 500, data: null });
 };
 """
 
@@ -120,6 +120,10 @@ class GridAutosaveBrowserTest(SeleniumTestCase, StaticLiveServerTestCase):
         """Press Alt+key."""
         ActionChains(self.selenium).key_down(Keys.ALT).send_keys(key).key_up(Keys.ALT).perform()
 
+    def pause(self):
+        """Let the page run for half a second (time to navigate, retry or submit)."""
+        self.selenium.execute_script("return new Promise(function (r) { setTimeout(r, 500); });")
+
     def item(self, client_name):
         """The saved journal line of a client."""
         return JournalItem.objects.get(journal=self.journal, client__name=client_name)
@@ -165,8 +169,21 @@ class GridAutosaveBrowserTest(SeleniumTestCase, StaticLiveServerTestCase):
         self.wait_for_status("1 rows not saved")
         self.assertIn("erp-row-error", self.row_classes(0))
         self.assertNotIn("Connection lost", self.status(self.selenium))
-        self.selenium.execute_script("return new Promise(function (r) { setTimeout(r, 500); });")
+        self.pause()
         self.assertEqual(self.selenium.execute_script("return window.__sends"), 1)
+
+    def test_a_rejected_row_waiting_on_the_network_is_not_counted_as_rejected(self):
+        self.open_journal([60000])
+        self.selenium.execute_script(
+            "var cell = arguments[0]; cell.value = 'x'.repeat(101);"
+            "cell.dispatchEvent(new Event('change', { bubbles: true }));",
+            self.cell(0),
+        )
+        self.wait_for_status("1 rows not saved")
+        self.selenium.execute_script(FAIL_NETWORK)
+        self.commit(0, "fixed")
+        self.wait_for_status("Connection lost, retrying…")
+        self.assertNotIn("rows not saved", self.status(self.selenium))
 
     def test_server_error_is_retried_then_shown_as_an_error(self):
         self.open_journal([50, 50])
@@ -192,12 +209,35 @@ class GridAutosaveBrowserTest(SeleniumTestCase, StaticLiveServerTestCase):
         self.journal.refresh_from_db()
         self.assertEqual(self.journal.slug, "saved-after-reconnect")
 
+    def test_save_waits_for_a_row_waiting_on_the_network(self):
+        self.open_journal([60000])
+        self.selenium.execute_script(FAIL_NETWORK)
+        self.commit(0, "sent before the page")
+        self.wait_for_status("Connection lost, retrying…")
+        change_url = self.selenium.current_url
+        self.selenium.find_element(By.NAME, "_save").click()
+        self.pause()
+        self.assertEqual(self.selenium.current_url, change_url)
+
+        self.selenium.execute_script(BACK_ONLINE)
+        self.wait_until(lambda d: d.current_url.endswith(reverse("erp_framework:reporting_tests_journal_changelist")))
+        self.assertEqual(self.item("Client 1").data, "sent before the page")
+
     def test_alt_e_saves_the_edited_cell_and_the_page(self):
         self.open_journal([60000])
         self.type_over(0, "via alt+e")  # still in the cell, not committed
         self.press_alt("e")
         self.wait_until(lambda d: d.current_url.endswith(reverse("erp_framework:reporting_tests_journal_changelist")))
         self.assertEqual(self.item("Client 1").data, "via alt+e")
+
+    def test_alt_e_commits_the_cell_before_saving(self):
+        self.open_journal([60000])
+        self.selenium.execute_script(FAIL_NETWORK)
+        self.type_over(0, "queued by alt+e")
+        change_url = self.selenium.current_url
+        self.press_alt("e")
+        self.wait_for_status("Connection lost, retrying…")
+        self.assertEqual(self.selenium.current_url, change_url)
 
     def test_alt_c_and_alt_n_on_an_entity_form(self):
 
