@@ -23,6 +23,16 @@ document.addEventListener("submit", function (event) {
 });
 """
 
+# Each autosave send waits 300 ms before it goes out.
+SLOW_AUTOSAVE = """
+var grid = window.erpPrepopulatedGrid.Grid.prototype;
+var post = grid.post;
+grid.post = function (values) {
+  var self = this;
+  return new Promise(function (r) { setTimeout(r, 300); }).then(function () { return post.call(self, values); });
+};
+"""
+
 
 @override_settings(ROOT_URLCONF="reporting_tests.urls", USE_TZ=False)
 class GridSaveBrowserTest(SeleniumTestCase, StaticLiveServerTestCase):
@@ -90,10 +100,23 @@ class GridSaveBrowserTest(SeleniumTestCase, StaticLiveServerTestCase):
         # Header and sheet on one screen, as in a page without tabs.
         self.selenium.execute_script("document.querySelectorAll('.tab-pane').forEach(function (p) { p.classList.add('show', 'active'); });")
         self.selenium.execute_script(COUNT_SUBMITS)
-        self.selenium.find_element(By.NAME, "data").send_keys(Keys.ENTER)
+        self.selenium.find_element(By.NAME, "slug").send_keys(Keys.ENTER)
+        self.assertEqual(self.selenium.switch_to.active_element.get_attribute("name"), "date_0")
+        self.selenium.find_element(By.NAME, "data").send_keys(Keys.ENTER)  # the last header input
+        self.assertEqual(self.selenium.switch_to.active_element.get_attribute("name"), "journalitem_set-0-data")
         self.assertEqual(self.selenium.execute_script("return window.__submits;"), 0)
-        active = self.selenium.switch_to.active_element.get_attribute("name")
-        self.assertRegex(active, r"^journalitem_set-0-")
+
+    def test_held_save_goes_out_once(self):
+        """Save clicked twice while a row is saving: the page sends one Save after the row is saved."""
+        self.open_journal("Journal items")
+        self.selenium.execute_script(SLOW_AUTOSAVE + COUNT_SUBMITS)
+        self.commit("Client 1", "typed here")
+        self.selenium.execute_script("var b = document.getElementsByName('_save')[0]; b.click(); b.click();")
+        self.wait_until(lambda d: d.execute_script("return window.__submits;") == 1)
+        self.wait_until(lambda d: self.status() == "All changes saved")
+        self.selenium.execute_script("return new Promise(function (r) { setTimeout(r, 500); });")
+        self.assertEqual(self.selenium.execute_script("return window.__submits;"), 1)
+        self.assertEqual(JournalItem.objects.get(client__name="Client 1").data, "typed here")
 
     def test_save_keeps_a_row_changed_elsewhere(self):
         self.save_line("Client 2", "loaded")

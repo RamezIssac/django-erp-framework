@@ -105,12 +105,6 @@ class ReadOnlyEntityWidget(forms.Widget):
 class SheetRowFormMixin:
     """Row form of a prepopulated sheet: a saved row takes only the cells changed on the posting page."""
 
-    def has_changed(self):
-        """A new row compares with its form initial, so every prepopulated row is saved."""
-        if self.instance.pk is None:
-            return any(bound.field.has_changed(bound.initial, bound.data) for bound in self)
-        return super().has_changed()
-
     def clean(self):
         """Keep the saved value of each cell left as drawn; refuse a cell changed here and in the database."""
         cleaned = super().clean()
@@ -124,7 +118,7 @@ class SheetRowFormMixin:
             if bound.name not in self.changed_data:
                 cleaned.pop(bound.name, None)
             elif bound.field.has_changed(bound.initial, hidden.value_from_datadict(self.data, self.files, name)):
-                self.add_error(bound.name, gettext("Changed by someone else after this page was loaded. Reload the page."))
+                self.add_error(bound.name, gettext("Changed by someone else after this page was loaded. Open the document again to see the saved value."))
         return cleaned
 
 

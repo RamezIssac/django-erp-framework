@@ -23,7 +23,7 @@
  *   Home/End           first/last cell of the row
  *   F2                 edit inside the cell (caret at end)
  *   Escape             revert the cell to its value when it got focus
- *   Enter in a header input moves to the first cell (enterAsTab)
+ *   Enter in a header input: next header input, after the last the first cell (enterAsTab)
  *
  * Autosave: when a cell is committed (change event: blur, Enter...), the row
  * is POSTed (htmx.ajax) to the autosave endpoint. Saves are queued one at a
@@ -157,7 +157,7 @@
 
   /**
    * Once per form: a native submit goes out once until the page is shown again,
-   * and Enter in a header input moves to the first cell of the sheet.
+   * and Enter in a header input moves to the next one, after the last to the sheet.
    */
   function guardForm(form, grid) {
     if (form.__erpGuarded) return;
@@ -172,11 +172,20 @@
       form.__erpSent = false;
     });
     if (!grid.config.enterAsTab) return;
+    function isHeaderCell(el) {
+      var button = /^(submit|button|image|reset|file)$/.test(el.type);
+      return isCell(el) && el.tagName !== "TEXTAREA" && !button && !el.closest(".inline-group");
+    }
     form.addEventListener("keydown", function (event) {
       var el = event.target;
       if (event.key !== "Enter" || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
-      if (el.tagName !== "INPUT" || /^(submit|button|image|reset|file)$/.test(el.type) || el.closest(".inline-group")) return;
+      if (!isHeaderCell(el)) return;
       event.preventDefault();
+      var header = Array.prototype.filter.call(form.elements, function (e) {
+        return isHeaderCell(e) && isEditable(e);
+      });
+      var next = header[header.indexOf(el) + (event.shiftKey ? -1 : 1)];
+      if (next || event.shiftKey) return grid.focusCell(next);
       for (var i = 0; i < grid.rowList.length; i++) {
         var cells = grid.rowCells(grid.rowList[i]);
         if (cells.length) return grid.focusCell(cells[0]);

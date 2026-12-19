@@ -1000,15 +1000,19 @@ class TestPrepopulatedSheet(BaseTestData, TestCase):
         """Two first-row autosaves create the same document: the loser's insert fails and its row joins the winner."""
         from unittest.mock import patch
 
-        from django.db import IntegrityError
-
         from .admin import MovementPrepopulatedAdmin
         from .models import JournalItem
 
         winner = Journal.objects.create(data="journal 9", lastmod_user=self.user, date=now(), slug="j9")
         post = self._row(0, self.client1, data="x", _object_id="")
         post.update({"slug": "j9", "date_0": now().strftime("%Y-%m-%d"), "date_1": "10:00:00", "data": "journal 9"})
-        with patch.object(MovementPrepopulatedAdmin, "save_model", side_effect=IntegrityError("duplicate key")):
+
+        def insert_twice(request, obj, form, change):
+            """The loser's INSERT, failing on the database as a unique header would."""
+            obj.pk, obj.lastmod_user = winner.pk, request.user
+            obj.save(force_insert=True)
+
+        with patch.object(MovementPrepopulatedAdmin, "save_model", side_effect=insert_twice):
             response = self.client.post(self.url, post)
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()["objectId"], str(winner.pk))
