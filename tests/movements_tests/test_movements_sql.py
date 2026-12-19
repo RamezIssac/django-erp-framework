@@ -4,7 +4,8 @@ from types import SimpleNamespace
 from unittest import mock
 
 from django.apps import apps
-from django.test import SimpleTestCase
+from django.db import connection
+from django.test import SimpleTestCase, TestCase
 from django.test.utils import isolate_apps
 
 from erp_framework.checks import movements_check
@@ -18,6 +19,7 @@ from erp_framework.movements import (
     entity_movements,
     movement_columns,
     movement_sources,
+    source_view_sql,
 )
 
 from .models import (
@@ -26,6 +28,7 @@ from .models import (
     CustomerPayment,
     Movement,
     Sale,
+    TillShortfall,
     TreasuryMovement,
     TreasuryMovements,
 )
@@ -87,18 +90,47 @@ SELECT 'movements_tests.movement-' || CAST(s1."id" AS TEXT) AS "id",
 FROM "movements_tests_movement" s1
 WHERE s1."customer_id" IS NOT NULL"""
 
+# The view source TillShortfall is read like a table, ahead of TreasuryMovement by label.
 TREASURY_MOVEMENTS_SQL = """\
 CREATE VIEW "erp_movements_movements_tests_treasurymovements" AS
-SELECT 'movements_tests.treasurymovement-' || CAST(s0."id" AS TEXT) AS "id",
+SELECT 'movements_tests.tillshortfall-' || CAST(s0."id" AS TEXT) AS "id",
        s0."date" AS "date",
        s0."slug" AS "slug",
        s0."type" AS "type",
        s0."value" AS "value",
-       (SELECT "id" FROM "django_content_type" WHERE "app_label" = 'movements_tests' AND "model" = 'treasurymovement') AS "content_type_id",
+       (SELECT "id" FROM "django_content_type" WHERE "app_label" = 'movements_tests' AND "model" = 'tillshortfall') AS "content_type_id",
        CAST(s0."id" AS TEXT) AS "object_id",
        s0."treasury_id" AS "treasury_id"
-FROM "movements_tests_treasurymovement" s0
-WHERE s0."treasury_id" IS NOT NULL"""
+FROM "movements_tests_tillshortfall" s0
+WHERE s0."treasury_id" IS NOT NULL
+UNION ALL
+SELECT 'movements_tests.treasurymovement-' || CAST(s1."id" AS TEXT) AS "id",
+       s1."date" AS "date",
+       s1."slug" AS "slug",
+       s1."type" AS "type",
+       s1."value" AS "value",
+       (SELECT "id" FROM "django_content_type" WHERE "app_label" = 'movements_tests' AND "model" = 'treasurymovement') AS "content_type_id",
+       CAST(s1."id" AS TEXT) AS "object_id",
+       s1."treasury_id" AS "treasury_id"
+FROM "movements_tests_treasurymovement" s1
+WHERE s1."treasury_id" IS NOT NULL"""
+
+TILL_SHORTFALL_VIEW_SQL = {
+    "postgresql": """\
+CREATE VIEW "movements_tests_tillshortfall" AS
+SELECT "movements_tests_tillcount"."id" AS "id", "movements_tests_tillcount"."date" AS "date", \
+"movements_tests_tillcount"."treasury_id" AS "treasury_id", \
+("movements_tests_tillcount"."id")::varchar(50) AS "slug", 'tillshortfall' AS "type", \
+"movements_tests_tillcount"."shortfall" AS "value" FROM "movements_tests_tillcount" \
+WHERE "movements_tests_tillcount"."shortfall" > 0""",
+    "sqlite": """\
+CREATE VIEW "movements_tests_tillshortfall" AS
+SELECT "movements_tests_tillcount"."id" AS "id", "movements_tests_tillcount"."date" AS "date", \
+"movements_tests_tillcount"."treasury_id" AS "treasury_id", \
+CAST("movements_tests_tillcount"."id" AS varchar(50)) AS "slug", 'tillshortfall' AS "type", \
+"movements_tests_tillcount"."shortfall" AS "value" FROM "movements_tests_tillcount" \
+WHERE "movements_tests_tillcount"."shortfall" > '0'""",
+}
 
 EMPTY_CUSTOMER_MOVEMENTS_SQL = {
     "postgresql": """\
@@ -189,10 +221,17 @@ class MovementsSqlGoldenTests(SimpleTestCase):
         self.assertNotIn("django_content_type", sql)
 
 
+class SourceViewSqlTests(TestCase):
+    def test_query_parameters_are_inlined(self):
+        """SQLite refuses parameters in a view: the doc type and the shortfall bound become literals."""
+        sql = source_view_sql(TillShortfall, connection)
+        self.assertEqual(sql, TILL_SHORTFALL_VIEW_SQL[connection.vendor])
+
+
 class MovementsModelTests(SimpleTestCase):
     def test_one_source_per_table(self):
         self.assertEqual(movement_sources(CustomerMovements), [CustomerPayment, Movement])
-        self.assertEqual(movement_sources(TreasuryMovements), [TreasuryMovement])
+        self.assertEqual(movement_sources(TreasuryMovements), [TillShortfall, TreasuryMovement])
 
     def test_factory_output(self):
         meta = CustomerMovements._meta
