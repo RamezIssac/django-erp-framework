@@ -1019,6 +1019,45 @@ class TestPrepopulatedSheet(BaseTestData, TestCase):
         self.assertFalse(response.json()["created"])
         self.assertEqual(JournalItem.objects.get(journal=winner, client=self.client1).data, "x")
 
+    def _add_page_post(self, **header):
+        """An add-page first-row autosave with the given header fields."""
+        post = self._row(0, self.client1, data="x", _object_id="")
+        post.update(header)
+        return post
+
+    def test_autosave_parent_race_without_header_fields_raises(self):
+        """Without header fields to find the other document by, the failed create is raised."""
+        from unittest.mock import patch
+
+        from django.db import IntegrityError
+
+        from .admin import MovementPrepopulatedAdmin
+
+        def insert_twice(request, obj, form, change):
+            """An INSERT that fails on the primary key."""
+            obj.pk, obj.lastmod_user = self.journal.pk, request.user
+            obj.save(force_insert=True)
+
+        post = self._add_page_post(slug="j9", date_0=now().strftime("%Y-%m-%d"), date_1="10:00:00", data="journal 9")
+        with patch.object(MovementPrepopulatedAdmin, "save_model", side_effect=insert_twice), patch.object(
+            MovementPrepopulatedAdmin, "header_lookup_fields", ()
+        ), self.assertRaises(IntegrityError):
+            self.client.post(self.url, post)
+
+    def test_autosave_invalid_header_continues_on_the_saved_document(self):
+        """An add-page autosave whose header names a saved document continues on it, even if the form is invalid."""
+        response = self.client.post(self.url, self._add_page_post(data="journal 1"))  # no date
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["objectId"], str(self.journal.pk))
+
+    def test_autosave_does_not_continue_on_a_document_the_user_may_not_change(self):
+        """A user who may add but not change documents gets the form errors, not the saved document."""
+        for codename in ("add_journal", "add_journalitem"):
+            self.limited_user.user_permissions.add(Permission.objects.get(codename=codename))
+        self.client.login(username="limited", password="password")
+        response = self.client.post(self.url, self._add_page_post(data="journal 1"))
+        self.assertEqual(response.status_code, 400)
+
     # ── Rows changed elsewhere ──────────────────────────────────────────────
 
     def _page(self):
@@ -1146,9 +1185,101 @@ class TestPrepopulatedSheet(BaseTestData, TestCase):
         drawn = {f"initial-{self.PREFIX}-1-data": "loaded"}
         response = self.client.post(self.url, self._row(1, self.client2, data="mine", _object_id=self.journal.pk, **drawn))
         self.assertEqual(response.status_code, 400)
-        self.assertIn("Changed by someone else", response.json()["errors"]["data"][0])
+        message = "Changed by someone else after this page was loaded. Open the document again to see the saved value."
+        self.assertEqual(response.json()["errors"]["data"], [message])
         item.refresh_from_db()
         self.assertEqual(item.data, "repriced")
+
+    def test_save_reports_an_invalid_cell_left_as_drawn(self):
+        """A cell left as drawn whose saved value fails validation is reported, not a server error."""
+        from django.db import connection
+
+        from .models import JournalItem
+
+        if connection.vendor != "sqlite":
+            self.skipTest("needs a value longer than the column, which only SQLite stores")
+        item = self._saved_item()
+        JournalItem.objects.filter(pk=item.pk).update(data="x" * 101)
+        url, data = self._page()
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Ensure this value has at most 100 characters")
+
+    def test_lock_document_locks_saved_documents_only(self):
+        """``lock_document`` selects the saved document's row for update, and does nothing for an unsaved one."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from erp_framework.admin.prepopulated import lock_document
+
+        with CaptureQueriesContext(connection) as saved:
+            lock_document(self.journal)
+        with CaptureQueriesContext(connection) as unsaved:
+            lock_document(Journal())
+        self.assertEqual(len(saved), 1)
+        self.assertRegex(saved[0]["sql"], rf"= {self.journal.pk}\b")
+        self.assertEqual(len(unsaved), 0)
+
+    def test_get_formset_mixes_the_row_rules_into_a_given_form(self):
+        """``get_formset(form=..., fields=...)`` keeps the given form and fields, sized for the document."""
+        from django import forms
+        from django.test import RequestFactory
+
+        from erp_framework.admin.prepopulated import SheetRowFormMixin
+        from erp_framework.sites import erp_admin_site
+
+        from .admin import JournalItemInline
+
+        class CustomForm(forms.ModelForm):
+            """A project's own row form."""
+
+        self._saved_item()
+        request = RequestFactory().get("/")
+        request.user = User.objects.get(username="super")
+        FormSet = JournalItemInline(Journal, erp_admin_site).get_formset(
+            request, self.journal, form=CustomForm, fields=["client", "data"]
+        )
+        self.assertTrue(issubclass(FormSet.form, CustomForm))
+        self.assertTrue(issubclass(FormSet.form, SheetRowFormMixin))
+        self.assertNotIn("value", FormSet.form.base_fields)
+        self.assertEqual(FormSet.extra, 3)  # clients without a saved row
+
+    def test_autosave_values_use_the_originals_format(self):
+        """Autosave answers a cell with an original as a Save posts it back, other cells as their widget shows them."""
+        from django import forms
+
+        from erp_framework.admin.prepopulated import GridAutosaveAdminMixin
+
+        class RowForm(forms.Form):
+            """A row with a checkbox carrying its original and a select without one."""
+
+            flag = forms.BooleanField(show_hidden_initial=True, initial=True)
+            kind = forms.ChoiceField(choices=[("a", "A")], initial="a")
+
+        self.assertEqual(GridAutosaveAdminMixin._autosave_values(RowForm()), {"flag": "True", "kind": ["a"]})
+
+    def test_fast_renderer_renders_posted_originals_fast(self):
+        """A posted original re-renders as posted, through the fast path."""
+        from unittest.mock import patch
+
+        from django.forms.boundfield import BoundField
+        from django.test import RequestFactory
+
+        from erp_framework.admin.templatetags.erp_grid import render_bound_field
+        from erp_framework.sites import erp_admin_site
+
+        from .admin import JournalItemInline
+
+        url, data = self._page()
+        data[f"initial-{self.PREFIX}-0-data"] = "drawn"
+        request = RequestFactory().post(url, data)
+        request.user = User.objects.get(username="super")
+        FormSet = JournalItemInline(Journal, erp_admin_site).get_formset(request, self.journal)
+        bound = FormSet(request.POST, instance=self.journal, prefix=self.PREFIX).forms[0]["data"]
+        expected = str(bound)
+        self.assertIn('value="drawn"', expected)
+        with patch.object(BoundField, "as_widget", side_effect=AssertionError("slow path")):
+            self.assertHTMLEqual(render_bound_field(bound), expected)
 
 
 class ReportRegistryTest(TestCase):

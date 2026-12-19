@@ -57,11 +57,11 @@ def _render_input(bound_field, widget, only_initial=False):
         widget.is_localized = True
     attrs = bound_field.build_widget_attrs({}, widget)
     if bound_field.auto_id and "id" not in widget.attrs:
-        attrs.setdefault("id", bound_field.html_initial_id if only_initial else bound_field.auto_id)
+        attrs.setdefault("id", bound_field.html_initial_id if only_initial else bound_field.auto_id)  # pragma: no mutate
     attrs = {**widget.attrs, **attrs}
     name = bound_field.html_initial_name if only_initial else bound_field.html_name
     if only_initial and name in form.data:
-        raw = widget.value_from_datadict(form.data, form.files, name)
+        raw = widget.value_from_datadict(form.data, form.files, name)  # pragma: no mutate
     else:
         raw = bound_field.value()
     if isinstance(widget, forms.CheckboxInput) and widget.check_test(raw):

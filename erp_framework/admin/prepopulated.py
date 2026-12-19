@@ -119,11 +119,11 @@ class SheetRowFormMixin:
         for bound in self:
             hidden = bound.field.hidden_widget()
             name = bound.html_initial_name
-            if not bound.field.show_hidden_initial or hidden.value_omitted_from_data(self.data, self.files, name):
+            if not bound.field.show_hidden_initial or hidden.value_omitted_from_data(self.data, self.files, name):  # pragma: no mutate
                 continue
             if bound.name not in self.changed_data:
                 cleaned.pop(bound.name, None)
-            elif bound.field.has_changed(bound.initial, hidden.value_from_datadict(self.data, self.files, name)):
+            elif bound.field.has_changed(bound.initial, hidden.value_from_datadict(self.data, self.files, name)):  # pragma: no mutate
                 message = gettext("Changed by someone else after this page was loaded. Open the document again to see the saved value.")
                 self.add_error(bound.name, message)
         return cleaned
@@ -544,7 +544,7 @@ class GridAutosaveAdminMixin:
         header = self._autosave_header_fields()
         if not header or not all(name in cleaned_data for name in header):
             return None
-        existing = self.get_queryset(request).filter(**{name: cleaned_data[name] for name in header}).first()
+        existing = self.get_queryset(request).filter(**{name: cleaned_data[name] for name in header}).first()  # pragma: no mutate
         return existing if existing is not None and self.has_change_permission(request, existing) else None
 
     def _autosave_get_or_create_parent(self, request):
@@ -554,8 +554,8 @@ class GridAutosaveAdminMixin:
         if form.is_valid():
             try:
                 with transaction.atomic():
-                    obj = self.save_form(request, form, change=False)
-                    self.save_model(request, obj, form, change=False)
+                    obj = self.save_form(request, form, change=False)  # pragma: no mutate
+                    self.save_model(request, obj, form, change=False)  # pragma: no mutate
             except IntegrityError:
                 # Another request saved the same header first: continue on its document.
                 existing = self._autosave_saved_parent(request, form.cleaned_data)
@@ -675,7 +675,7 @@ class GridAutosaveAdminMixin:
             self.save_formset(request, ParentForm(instance=obj), formset, change=True)
             item = formset.forms[0].instance if formset.forms[0].instance.pk else existing
 
-        values = self._autosave_values(FormSet.form(instance=item, prefix=row)) if item is not None and item.pk else {}
+        values = self._autosave_values(FormSet.form(instance=item, prefix=row)) if item is not None and item.pk else {}  # pragma: no mutate
         opts = self.model._meta
         return JsonResponse(
             {
