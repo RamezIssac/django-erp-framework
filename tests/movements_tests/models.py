@@ -1,4 +1,6 @@
 from django.db import models
+from django.db.models import CharField, F, Value
+from django.db.models.functions import Cast
 
 from erp_framework.base.models import (
     EntityModel,
@@ -69,6 +71,39 @@ class CustomerPayment(CashIn):
     customer = models.ForeignKey(Customer, on_delete=models.CASCADE)
 
     doc_type_effects = {"customer": MINUS}
+
+
+class TillCount(models.Model):
+    """A cash count of a treasury: a plain table, not a transaction."""
+
+    treasury = models.ForeignKey(Treasury, on_delete=models.CASCADE)
+    date = models.DateTimeField()
+    shortfall = models.DecimalField(max_digits=19, decimal_places=2, default=0)
+
+
+class TillShortfall(TransactionModel):
+    """A view source: each till count with a shortfall takes money out of its treasury."""
+
+    treasury = models.ForeignKey(Treasury, on_delete=models.DO_NOTHING, db_constraint=False)
+
+    doc_type_effects = {"treasury": MINUS}
+
+    class Meta:
+        managed = False
+        db_table = "movements_tests_tillshortfall"
+
+    @classmethod
+    def movement_view_sql(cls, connection):
+        """Return the view's SELECT over the till counts with a shortfall, as ``(sql, params)``."""
+        rows = TillCount.objects.filter(shortfall__gt=0).values(
+            "id",
+            "date",
+            "treasury_id",
+            slug=Cast("id", CharField(max_length=50)),
+            type=Value(cls.get_doc_type()),
+            value=F("shortfall"),
+        )
+        return rows.query.get_compiler(connection=connection).as_sql()
 
 
 CustomerMovements = entity_movements(Customer, include_numeric=True)
