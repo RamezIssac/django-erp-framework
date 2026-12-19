@@ -23,12 +23,14 @@
  *   Home/End           first/last cell of the row
  *   F2                 edit inside the cell (caret at end)
  *   Escape             revert the cell to its value when it got focus
+ *   Enter in a header input: next header input, after the last the first cell (enterAsTab)
  *
  * Autosave: when a cell is committed (change event: blur, Enter...), the row
  * is POSTed (htmx.ajax) to the autosave endpoint. Saves are queued one at a
  * time; the page "Save" button waits for the queue before submitting.
  * A send with no response (network error, timeout) or a 5xx is retried with
  * backoff and at once on `online`; Save also waits while the browser is offline.
+ * The page sends one Save. Saved values become the cells' originals (initial-* inputs).
  *
  * Dispatches `erp:totals` on the inline group (detail: {totals, summaries})
  * after every recalculation, and `erp:saved` (detail: {row, response}) after
@@ -78,13 +80,17 @@
 
   var NAME_RE = /-(\d+)-(\w+)$/;
 
+  // "initial-<row>-<field>" inputs hold a cell's original value (Django's show_hidden_initial).
+  var ORIGINAL = "initial-";
+
   function fieldName(el) {
-    var m = NAME_RE.exec(el.name || "");
+    var name = el.name || "";
+    var m = name.indexOf(ORIGINAL) === 0 ? null : NAME_RE.exec(name);
     return m ? m[2] : null;
   }
 
   function fieldInput(row, name) {
-    return row.querySelector('[name$="-' + name + '"]');
+    return row.querySelector('[name$="-' + name + '"]:not([name^="' + ORIGINAL + '"])');
   }
 
   function isEditable(el) {
@@ -147,7 +153,46 @@
     this.buildTotalsBar();
     this.bind();
     this.recalculateAll();
+    if (this.form) guardForm(this.form, this);
     if (config.autosave) this.setupAutosave(config.autosave);
+  }
+
+  /**
+   * Once per form: a native submit goes out once until the page is shown again,
+   * and Enter in a header input moves to the next one, after the last to the sheet.
+   */
+  function guardForm(form, grid) {
+    if (form.__erpGuarded) return;
+    form.__erpGuarded = true;
+    // Bubbles after the form's own listeners: a Save they hold is counted when it is sent again.
+    document.addEventListener("submit", function (event) {
+      if (event.target !== form || event.defaultPrevented) return;
+      if (form.__erpSent) event.preventDefault();
+      form.__erpSent = true;
+    });
+    window.addEventListener("pageshow", function () {
+      form.__erpSent = false;
+    });
+    if (!grid.config.enterAsTab) return;
+    function isHeaderCell(el) {
+      var button = /^(submit|button|image|reset|file)$/.test(el.type);
+      return isCell(el) && el.tagName !== "TEXTAREA" && !button && !el.closest(".inline-group");
+    }
+    form.addEventListener("keydown", function (event) {
+      var el = event.target;
+      if (event.key !== "Enter" || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
+      if (!isHeaderCell(el)) return;
+      event.preventDefault();
+      var header = Array.prototype.filter.call(form.elements, function (e) {
+        return isHeaderCell(e) && isEditable(e);
+      });
+      var next = header[header.indexOf(el) + (event.shiftKey ? -1 : 1)];
+      if (next || event.shiftKey) return grid.focusCell(next);
+      for (var i = 0; i < grid.rowList.length; i++) {
+        var cells = grid.rowCells(grid.rowList[i]);
+        if (cells.length) return grid.focusCell(cells[0]);
+      }
+    });
   }
 
   Grid.prototype.rows = function () {
@@ -531,6 +576,7 @@
       if (self.busy() || self.failed.size) {
         event.preventDefault();
         event.returnValue = "";
+        if (self.form) self.form.__erpSent = false; // the user may stay: Save works again
       }
     });
   };
@@ -799,14 +845,20 @@
     });
   };
 
-  /** Server-computed values for computed (display-only) cells. */
+  /** Saved values: they become the cells' originals, and show in computed cells and cells left as drawn. */
   Grid.prototype.applyValues = function (row, values) {
+    var self = this;
     var changed = false;
-    this.computedNames.forEach(function (name) {
-      if (!(name in values)) return;
+    Object.keys(values).forEach(function (name) {
       var input = fieldInput(row, name);
-      if (input && document.activeElement !== input && input.value !== values[name]) {
-        input.value = values[name];
+      if (!input) return;
+      var original = row.querySelector('[name="' + ORIGINAL + input.name + '"]');
+      if (!original && self.computedNames.indexOf(name) === -1) return;
+      var value = values[name] === null ? "" : String(values[name]);
+      var asDrawn = !original || input.value === original.value;
+      if (original) original.value = value;
+      if (asDrawn && input.type !== "checkbox" && document.activeElement !== input && input.value !== value) {
+        input.value = value;
         changed = true;
       }
     });
