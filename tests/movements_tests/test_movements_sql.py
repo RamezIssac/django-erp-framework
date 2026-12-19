@@ -8,6 +8,8 @@ from django.db import connection
 from django.test import SimpleTestCase, TestCase
 from django.test.utils import isolate_apps
 
+from erp_framework.base.models import TransactionModel
+
 from erp_framework.checks import movements_check
 from erp_framework.movements import (
     MovementsModel,
@@ -20,6 +22,7 @@ from erp_framework.movements import (
     movement_columns,
     movement_sources,
     source_view_sql,
+    view_sources,
 )
 
 from .models import (
@@ -226,6 +229,23 @@ class SourceViewSqlTests(TestCase):
         """SQLite refuses parameters in a view: the doc type and the shortfall bound become literals."""
         sql = source_view_sql(TillShortfall, connection)
         self.assertEqual(sql, TILL_SHORTFALL_VIEW_SQL[connection.vendor])
+
+
+class ViewSourcesTests(SimpleTestCase):
+    @isolate_apps("movements_tests")
+    def test_unmanaged_models_with_the_hook_by_label(self):
+        """Proxies and unmanaged models without ``movement_view_sql`` are left out; the rest sort by label."""
+        hook = {"movement_view_sql": classmethod(lambda cls, connection: ("SELECT 1", ()))}
+        unmanaged = {"managed": False, "app_label": "movements_tests"}
+        hand_view = type("HandView", (TransactionModel,), {
+            "__module__": __name__, "Meta": type("Meta", (), unmanaged)})
+        zeta = type("ZetaShortfall", (TransactionModel,), {
+            "__module__": __name__, "Meta": type("Meta", (), unmanaged), **hook})
+        proxy = type("TillShortfallProxy", (TillShortfall,), {
+            "__module__": __name__, "Meta": type("Meta", (), {"proxy": True, "app_label": "movements_tests"})})
+        candidates = [zeta, hand_view, proxy, TillShortfall, TreasuryMovement]
+        with mock.patch.object(apps, "get_models", return_value=candidates):
+            self.assertEqual(view_sources(), [TillShortfall, zeta])
 
 
 class MovementsModelTests(SimpleTestCase):
