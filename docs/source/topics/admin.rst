@@ -9,6 +9,38 @@ Django ERP framework Site
 Django ERP framework Site is a custom admin site. It provide you the theme and other goodies aimed to make developement of ERP solutions easier.
 It's use is optional.
 
+Save shortcuts
+--------------
+
+Every admin form has these save shortcuts:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Keys
+     - Button
+   * - :kbd:`Alt+E`
+     - Save
+   * - :kbd:`Alt+C`
+     - Save and continue editing
+   * - :kbd:`Alt+N`
+     - Save and add another
+
+A shortcut presses the page's own button and does nothing when the page has no such button (a
+read-only form, a popup without "Save and add another"). The cell being edited is committed first,
+as with a mouse click, and a sheet's autosave rules for "Save" apply (see :ref:`prepopulated_autosave`).
+Keys are matched by position, so they work with an Arabic keyboard layout too. The buttons show the
+shortcut as a tooltip.
+
+The script is ``erp_framework/js/save_shortcuts.js``. The template
+``erp_framework/includes/save_shortcuts.html`` loads it, included by ``erp_framework/js_resources.html``
+(the theme integrations' ``erp_framework/base_site.html``) and by the theme-neutral
+``erp_framework/base_site.html``.
+
+Note: make a project's own ``admin/base_site.html`` extend ``erp_framework/base_site.html`` and keep
+``{{ block.super }}`` in the blocks it overrides, not copy the theme's template, because
+``erp_framework/base_site.html`` loads the shortcuts.
+
 
 ModelAdmin Classes
 ------------------
