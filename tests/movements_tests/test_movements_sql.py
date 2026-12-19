@@ -242,7 +242,7 @@ class ViewSourcesTests(SimpleTestCase):
         zeta = type("ZetaShortfall", (TransactionModel,), {
             "__module__": __name__, "Meta": type("Meta", (), unmanaged), **hook})
         proxy = type("TillShortfallProxy", (TillShortfall,), {
-            "__module__": __name__, "Meta": type("Meta", (), {"proxy": True, "app_label": "movements_tests"})})
+            "__module__": __name__, "Meta": type("Meta", (), {"proxy": True, **unmanaged})})
         candidates = [zeta, hand_view, proxy, TillShortfall, TreasuryMovement]
         with mock.patch.object(apps, "get_models", return_value=candidates):
             self.assertEqual(view_sources(), [TillShortfall, zeta])
