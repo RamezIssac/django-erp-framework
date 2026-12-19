@@ -1236,9 +1236,9 @@ class TestPrepopulatedSheet(BaseTestData, TestCase):
         self._saved_item()
         request = RequestFactory().get("/")
         request.user = User.objects.get(username="super")
-        FormSet = JournalItemInline(Journal, erp_admin_site).get_formset(
-            request, self.journal, form=CustomForm, fields=["client", "data"]
-        )
+        inline = JournalItemInline(Journal, erp_admin_site)
+        FormSet = inline.get_formset(request, self.journal, form=CustomForm, fields=["client", "data"])
+        self.assertIs(inline.get_sheet_row_form(FormSet.form), FormSet.form)
         self.assertTrue(issubclass(FormSet.form, CustomForm))
         self.assertTrue(issubclass(FormSet.form, SheetRowFormMixin))
         self.assertNotIn("value", FormSet.form.base_fields)

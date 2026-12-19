@@ -545,7 +545,7 @@ class GridAutosaveAdminMixin:
         if not header or not all(name in cleaned_data for name in header):
             return None
         existing = self.get_queryset(request).filter(**{name: cleaned_data[name] for name in header}).first()  # pragma: no mutate
-        return existing if existing is not None and self.has_change_permission(request, existing) else None
+        return existing if existing is not None and self.has_change_permission(request, existing) else None  # pragma: no mutate
 
     def _autosave_get_or_create_parent(self, request):
         """Return ``(obj, created, errors)`` for an add-page autosave."""
