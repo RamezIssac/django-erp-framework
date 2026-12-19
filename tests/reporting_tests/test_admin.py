@@ -1,3 +1,6 @@
+import copy
+import tempfile
+from pathlib import Path
 from unittest import mock
 
 from django import test
@@ -106,24 +109,51 @@ class TestAdminDescription(test.TestCase):
 
 
 def documented_app_order():
-    """INSTALLED_APPS with ``erp_framework.admin`` before the theme, as the install docs list them."""
+    """INSTALLED_APPS as the install docs list them: theme integration first, ``erp_framework.admin`` before the theme."""
     apps = [app for app in settings.INSTALLED_APPS if app != "erp_framework.admin"]
     apps.insert(apps.index("jazzy_tabler"), "erp_framework.admin")
-    return apps
+    return ["erp_framework.admin.jazzy_tabler_integration", *apps]
 
 
-@test.override_settings(ROOT_URLCONF="reporting_tests.urls", INSTALLED_APPS=documented_app_order())
+NO_THEME_APPS = documented_app_order()[1:]
+
+
+@test.override_settings(ROOT_URLCONF="docs_tests.urls", INSTALLED_APPS=documented_app_order())
 class TestSaveShortcuts(test.TestCase):
-    """Every admin form loads the Alt+E / Alt+C / Alt+N save shortcuts."""
+    """Every admin form loads the Alt+E / Alt+C / Alt+N save shortcuts once, also under a project's own base_site."""
 
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
         User.objects.create_superuser(username="admin", password="admin", email="")
 
-    def test_entity_and_sheet_forms_load_the_shortcuts(self):
+    def project_base_site(self):
+        """Add a project-level admin/base_site.html that only extends erp_framework/base_site.html."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        Path(tmp.name, "admin").mkdir()
+        Path(tmp.name, "admin", "base_site.html").write_text('{% extends "erp_framework/base_site.html" %}')
+        templates = copy.deepcopy(settings.TEMPLATES)
+        templates[0]["DIRS"] = [tmp.name]
+        override = test.override_settings(TEMPLATES=templates)
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def assert_shortcuts_load_once(self):
+        """GET an entity add page and a sheet add page; each holds the script tag once."""
         self.client.login(username="admin", password="admin")
         for url_name in ("reporting_tests_client_add", "reporting_tests_journal_add"):
             with self.subTest(url_name):
                 response = self.client.get(reverse(f"erp_framework:{url_name}"))
-                self.assertContains(response, "erp_framework/js/save_shortcuts.js")
+                self.assertContains(response, "erp_framework/js/save_shortcuts.js", count=1)
+
+    def test_entity_and_sheet_forms_load_the_shortcuts(self):
+        self.assert_shortcuts_load_once()
+
+    def test_a_project_base_site_keeps_the_shortcuts(self):
+        self.project_base_site()
+        self.assert_shortcuts_load_once()
+
+    def test_without_a_theme_integration(self):
+        with self.settings(INSTALLED_APPS=NO_THEME_APPS):
+            self.assert_shortcuts_load_once()

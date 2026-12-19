@@ -32,12 +32,14 @@ as with a mouse click, and a sheet's autosave rules for "Save" apply (see :ref:`
 Keys are matched by position, so they work with an Arabic keyboard layout too. The buttons show the
 shortcut as a tooltip.
 
-The script is ``erp_framework/js/save_shortcuts.js``, loaded by ``erp_framework.admin``'s
-``admin/base_site.html``.
+The script is ``erp_framework/js/save_shortcuts.js``. The template
+``erp_framework/includes/save_shortcuts.html`` loads it, included by ``erp_framework/js_resources.html``
+(the theme integrations' ``erp_framework/base_site.html``) and by the theme-neutral
+``erp_framework/base_site.html``.
 
-Note: list ``erp_framework.admin`` before the theme app and ``django.contrib.admin`` in
-``INSTALLED_APPS``, not after them, because the theme's ``admin/base_site.html`` would replace the one
-that loads the shortcuts (see :doc:`theming`).
+Note: make a project's own ``admin/base_site.html`` extend ``erp_framework/base_site.html`` and keep
+``{{ block.super }}`` in the blocks it overrides, not copy the theme's template, because
+``erp_framework/base_site.html`` loads the shortcuts.
 
 
 ModelAdmin Classes
