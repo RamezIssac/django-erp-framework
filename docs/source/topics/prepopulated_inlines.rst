@@ -101,6 +101,8 @@ to normal rendering. On a 526-row x 15-column sheet this takes the page from
 ~1.1 s / 6.4 MB to ~0.3 s / 1.6 MB. Set ``fast_rendering = False`` to keep the
 theme's tabular template.
 
+.. _prepopulated_autosave:
+
 Autosave
 --------
 
@@ -135,9 +137,47 @@ to ``grid-autosave/``:
   continues on the existing one if its ``header_lookup_fields`` already exist),
   and the page switches to the change URL.
 * Saves are queued one at a time. Each row shows its state (pending, saving,
-  saved, error), and a status line in the totals bar summarises it. The page
-  "Save" button waits for the queue, and leaving the page with unsaved rows
-  asks for confirmation.
+  saved, waiting for the connection, error), and a status line in the totals bar
+  summarises it. The page "Save" button waits for the queue, and leaving the page
+  with unsaved rows asks for confirmation.
+* A send that gets no response (network error, or no answer in 20 seconds) is
+  retried after 2, 4, 8, 15, then every 30 seconds, and at once when the browser
+  reports it is back online. A server error (5xx) is retried the same way five
+  times, then shown as an error. The row waits at the head of the queue, the
+  rows after it keep their order, and the latest values are sent on each try.
+* A rejected row (HTTP 400 with field errors) is not retried: its cells are
+  marked and the row is counted in "N rows not saved" until it is edited again.
+* While the browser is offline or a row waits on the connection, "Save" does
+  not submit the page: it shows "Connection lost, retrying…" and submits with
+  the same button once the rows are through and the browser is online.
+
+Status line messages (translated, Arabic included):
+
+.. list-table::
+   :header-rows: 1
+
+   * - Message
+     - Meaning
+   * - Saving…
+     - rows are queued or being sent
+   * - Connection lost, retrying…
+     - a row waits to be sent again, or "Save" waits for the browser to be online
+   * - N rows not saved
+     - rows rejected by validation (red, errors on the cells)
+   * - All changes saved
+     - nothing waiting and no rejected rows
+
+A row waiting on the connection is shaded amber with the tooltip "Not saved yet:
+waiting for the connection."; a rejected row is shaded red. Both messages can show at
+once ("Connection lost, retrying… · 2 rows not saved").
+
+The browser counts as online when it has a network, even one with no route to
+the server: then the sends fail and are retried, and "Save" waits for them.
+
+Note: give an autosave admin ``header_lookup_fields`` that match a unique
+constraint, not autosave alone, because a retried first save on the add page
+whose response was lost creates a second document when nothing identifies the
+first one.
 
 Header changes (e.g. the date) are still saved by the page "Save" button only.
 Autosave doesn't write an admin log entry per cell.

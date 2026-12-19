@@ -21,6 +21,9 @@ All notable changes to this project are/will be documented in this file.
 - `list_reports` and `describe_report` return `base_model_name` (and `report_model_name`), the verbose names next to the model paths; `list_dynamic_report_models` entries already carry `verbose_name`.
 - The report tools' instructions ask the agent to name reports by title, columns by label, kinds of record by name and records by label.
 - Report tool messages use verbose names and no model paths: a hidden field reads "Field 'Value' of Sales is not available.", and permission refusals carry a plain `detail` ("You may not view this report.").
+- Sheet autosave retries: a row send with no response (network error, 20 s timeout) is retried with backoff (2 s growing to 30 s) and at once on the browser's `online` event; a 5xx is retried five times. The row waits at the head of the queue, amber with "Not saved yet: waiting for the connection.", and the status line reads "Connection lost, retrying…", apart from "N rows not saved" for rows rejected by validation. A 400 is not retried. Arabic translations for the sheet status messages.
+- Sheet "Save" holds while the browser is offline or a row waits on a retry, and submits with the same button once the rows are through. One submit guard per form serves all its autosave grids.
+- Save shortcuts on every admin form: `Alt+E` Save, `Alt+C` Save and continue editing, `Alt+N` Save and add another. They press the page's own button (`erp_framework/js/save_shortcuts.js`, loaded by `erp_framework/includes/save_shortcuts.html` from `erp_framework/js_resources.html` and the theme-neutral `erp_framework/base_site.html`).
 
 ### Changed
 - CI runs the test suite on PostgreSQL 17 next to SQLite. `DB_BACKEND=postgresql` runs it on PostgreSQL locally, with the connection from libpq's `PGHOST`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`.
