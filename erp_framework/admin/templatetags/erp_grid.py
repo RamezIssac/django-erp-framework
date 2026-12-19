@@ -49,24 +49,38 @@ def _attrs_html(attrs):
     return "".join(out)
 
 
-def render_bound_field(bound_field):
-    """Render a ``BoundField`` widget, fast for plain inputs."""
+def _render_input(bound_field, widget, only_initial=False):
+    """Mirror ``BoundField.as_widget`` for a plain input widget."""
     field = bound_field.field
-    widget = field.widget
-    if field.show_hidden_initial or not _is_fast(widget):
-        return str(bound_field)
+    form = bound_field.form
     if field.localize:
         widget.is_localized = True
     attrs = bound_field.build_widget_attrs({}, widget)
     if bound_field.auto_id and "id" not in widget.attrs:
-        attrs.setdefault("id", bound_field.auto_id)
+        attrs.setdefault("id", bound_field.html_initial_id if only_initial else bound_field.auto_id)
     attrs = {**widget.attrs, **attrs}
-    raw = bound_field.value()
+    name = bound_field.html_initial_name if only_initial else bound_field.html_name
+    if only_initial and name in form.data:
+        raw = widget.value_from_datadict(form.data, form.files, name)
+    else:
+        raw = bound_field.value()
     if isinstance(widget, forms.CheckboxInput) and widget.check_test(raw):
         attrs["checked"] = True
     value = widget.format_value(raw)
     value_html = "" if value is None else f' value="{escape(value)}"'
-    return f'<input type="{widget.input_type}" name="{escape(bound_field.html_name)}"{value_html}{_attrs_html(attrs)}>'
+    return f'<input type="{widget.input_type}" name="{escape(name)}"{value_html}{_attrs_html(attrs)}>'
+
+
+def render_bound_field(bound_field):
+    """Render a ``BoundField`` widget (and its hidden initial), fast for plain inputs."""
+    field = bound_field.field
+    hidden = field.hidden_widget() if field.show_hidden_initial else None
+    if not _is_fast(field.widget) or (hidden is not None and not _is_fast(hidden)):
+        return str(bound_field)
+    html = _render_input(bound_field, field.widget)
+    if hidden is not None:
+        html += _render_input(bound_field, hidden, only_initial=True)
+    return html
 
 
 def _render_row(inline_admin_formset, inline_admin_form, index, colspan):

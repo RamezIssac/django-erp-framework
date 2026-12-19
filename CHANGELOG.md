@@ -32,6 +32,9 @@ All notable changes to this project are/will be documented in this file.
 - django-jazzy-tabler as a package requirement. It stays in `install_requires` for 1.9 and is removed in 1.10. A project on that theme installs `django-erp-framework[jazzy-tabler]`.
 
 ### Fixed
+- Prepopulated sheets: a Save or autosave from a page loaded earlier no longer reverts rows changed elsewhere since (another tab, a server-side update such as a re-pricing). Each editable cell renders its original value (`show_hidden_initial`); a saved row takes only the cells changed on the page, and a cell changed both on the page and in the database is refused with "Changed by someone else after this page was loaded. Reload the page." After an autosave the saved values become the cells' originals and show in cells left as drawn. A full Save locks the document row, as autosave does.
+- `GridAutosaveAdminMixin`: two first-row autosaves creating the same document no longer end in `IntegrityError`; the create runs in a savepoint and the loser continues on the saved document (`header_lookup_fields`).
+- Prepopulated sheets: the page sends one native Save until it is shown again (a double Enter or double click no longer posts twice), and Enter in a header input moves to the first cell of the sheet (`enter_as_tab`).
 - Tutorial part 1 failed at its first import ([#46](https://github.com/RamezIssac/django-erp-framework/issues/46)): it now registers on `erp_admin_site` from `erp_framework.sites` and declares `doc_type_effects`. Its code is the `tests/tutorial_tests` app, which the suite runs.
 - Documentation: the admin themes page (`topics/theming`) and the JSON API page are in the table of contents.
 

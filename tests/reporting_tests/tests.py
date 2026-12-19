@@ -996,6 +996,156 @@ class TestPrepopulatedSheet(BaseTestData, TestCase):
         post = self._row(0, self.client1, _object_id=self.journal.pk)
         self.assertEqual(self.client.post(self.url, post).status_code, 403)
 
+    def test_autosave_parent_race_continues_on_saved_document(self):
+        """Two first-row autosaves create the same document: the loser's insert fails and its row joins the winner."""
+        from unittest.mock import patch
+
+        from django.db import IntegrityError
+
+        from .admin import MovementPrepopulatedAdmin
+        from .models import JournalItem
+
+        winner = Journal.objects.create(data="journal 9", lastmod_user=self.user, date=now(), slug="j9")
+        post = self._row(0, self.client1, data="x", _object_id="")
+        post.update({"slug": "j9", "date_0": now().strftime("%Y-%m-%d"), "date_1": "10:00:00", "data": "journal 9"})
+        with patch.object(MovementPrepopulatedAdmin, "save_model", side_effect=IntegrityError("duplicate key")):
+            response = self.client.post(self.url, post)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["objectId"], str(winner.pk))
+        self.assertFalse(response.json()["created"])
+        self.assertEqual(JournalItem.objects.get(journal=winner, client=self.client1).data, "x")
+
+    # ── Rows changed elsewhere ──────────────────────────────────────────────
+
+    def _page(self):
+        """GET the change page; return its URL and the POST its Save button sends (cells and their originals)."""
+        url = reverse("erp_framework:reporting_tests_journal_change", args=(self.journal.pk,))
+        formset = self.client.get(url).context["inline_admin_formsets"][0].formset
+        data = {"slug": "j1", "date_0": now().strftime("%Y-%m-%d"), "date_1": "10:00:00", "data": "journal 1"}
+        data.update({formset.management_form.add_prefix(k): v for k, v in formset.management_form.initial.items()})
+        for form in formset.forms:
+            for name, field in form.fields.items():
+                value = form[name].value()
+                if field.disabled or value is None:
+                    continue
+                data[form.add_prefix(name)] = value
+                if field.show_hidden_initial:
+                    data[form.add_initial_prefix(name)] = value
+        return url, data
+
+    def _page_row(self, data, client):
+        """Prefix of the page row for ``client``."""
+        return next(key[: -len("-client")] for key, value in data.items() if key.endswith("-client") and value == client.pk)
+
+    def _saved_item(self, data="loaded", value=10):
+        """A saved line of client 2, as an earlier visit would have left it."""
+        from .models import JournalItem
+
+        self.client.post(self.url, self._row(1, self.client2, data=data, _object_id=self.journal.pk))
+        JournalItem.objects.filter(journal=self.journal, client=self.client2).update(value=value)
+        return JournalItem.objects.get(journal=self.journal, client=self.client2)
+
+    def test_page_carries_each_cell_original(self):
+        """Editable cells render their original value; computed cells and the entity do not."""
+        response = self.client.get(reverse("erp_framework:reporting_tests_journal_change", args=(self.journal.pk,)))
+        self.assertContains(response, f'name="initial-{self.PREFIX}-0-data"')
+        self.assertNotContains(response, f'name="initial-{self.PREFIX}-0-value"')
+        self.assertNotContains(response, f'name="initial-{self.PREFIX}-0-client"')
+
+    def test_save_keeps_a_row_changed_elsewhere(self):
+        """A Save from an older page keeps a row someone else changed meanwhile, when this page did not change it."""
+        from .models import JournalItem
+
+        item = self._saved_item()
+        url, data = self._page()
+        JournalItem.objects.filter(pk=item.pk).update(data="repriced")
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.data, "repriced")
+
+    def test_save_refuses_a_cell_changed_here_and_elsewhere(self):
+        """A cell changed on this page and in the database since the page loaded is refused with a message."""
+        from .models import JournalItem
+
+        item = self._saved_item()
+        url, data = self._page()
+        data[f"{self._page_row(data, self.client2)}-data"] = "mine"
+        JournalItem.objects.filter(pk=item.pk).update(data="repriced")
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Changed by someone else after this page was loaded")
+        item.refresh_from_db()
+        self.assertEqual(item.data, "repriced")
+
+    def test_save_writes_a_cell_changed_here_only(self):
+        """A cell changed only on this page is saved."""
+        item = self._saved_item()
+        url, data = self._page()
+        data[f"{self._page_row(data, self.client2)}-data"] = "mine"
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.data, "mine")
+
+    def test_save_merges_a_server_update_between_load_and_save(self):
+        """A re-pricing of one cell after the page loaded survives a Save that changed another cell of the row."""
+        from unittest.mock import patch
+
+        from .admin import JournalItemInline
+        from .models import JournalItem
+
+        item = self._saved_item(value=10)
+        with patch.object(JournalItemInline, "computed_fields", {}):
+            url, data = self._page()
+            row = self._page_row(data, self.client2)
+            JournalItem.objects.filter(pk=item.pk).update(value=24)
+            data[f"{row}-data"] = "mine"
+            self.assertEqual(self.client.post(url, data).status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual((item.data, item.value), ("mine", 24))
+
+    def test_save_from_an_older_add_page_keeps_rows_saved_elsewhere(self):
+        """Rows drawn as new and saved by another tab meanwhile keep that tab's values when this page left them."""
+        from .models import JournalItem
+
+        url, data = self._page()
+        item = self._saved_item(data="other tab")
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.data, "other tab")
+        self.assertEqual(JournalItem.objects.filter(journal=self.journal).count(), 4)
+
+    def test_autosave_merges_a_server_update_between_load_and_save(self):
+        """An autosave of one cell keeps another cell the server updated after the page loaded, and returns it."""
+        from unittest.mock import patch
+
+        from .admin import JournalItemInline
+        from .models import JournalItem
+
+        item = self._saved_item(value=10)
+        JournalItem.objects.filter(pk=item.pk).update(value=24)
+        row = f"{self.PREFIX}-1"
+        drawn = {f"{row}-value": "10.00", f"initial-{row}-value": "10.00", f"initial-{row}-data": "loaded"}
+        with patch.object(JournalItemInline, "computed_fields", {}):
+            response = self.client.post(self.url, self._row(1, self.client2, data="mine", _object_id=self.journal.pk, **drawn))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["values"]["value"], "24.00")
+        item.refresh_from_db()
+        self.assertEqual((item.data, item.value), ("mine", 24))
+
+    def test_autosave_refuses_a_cell_changed_elsewhere(self):
+        """An autosave of a cell the database changed since the page loaded answers 400 and keeps the saved value."""
+        from .models import JournalItem
+
+        item = self._saved_item()
+        JournalItem.objects.filter(pk=item.pk).update(data="repriced")
+        drawn = {f"initial-{self.PREFIX}-1-data": "loaded"}
+        response = self.client.post(self.url, self._row(1, self.client2, data="mine", _object_id=self.journal.pk, **drawn))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Changed by someone else", response.json()["errors"]["data"][0])
+        item.refresh_from_db()
+        self.assertEqual(item.data, "repriced")
+
 
 class ReportRegistryTest(TestCase):
     def test_report_registery(self):

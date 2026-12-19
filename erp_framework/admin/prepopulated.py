@@ -28,6 +28,10 @@ Notes
   *every* prepopulated row is saved, including untouched ones. This is the
   long-standing behaviour journals rely on (e.g. an employee row with no
   changes still records a normal work day).
+* Each editable cell carries its original value (``show_hidden_initial``).
+  On a saved row, autosave and Save write only the cells changed on the page:
+  a cell left as drawn keeps the database value, and a cell changed both on
+  the page and in the database since the page was drawn is refused.
 * ``computed_fields`` are display-only: their inputs are disabled, posted
   values are ignored, and the model is expected to compute them on save.
 
@@ -54,7 +58,7 @@ from urllib.parse import urlencode
 from django import forms
 from django.contrib.admin.utils import unquote
 from django.core.exceptions import FieldDoesNotExist, ImproperlyConfigured, PermissionDenied, ValidationError
-from django.db import models, transaction
+from django.db import IntegrityError, models, transaction
 from django.forms.models import _get_foreign_key
 from django.http import Http404, HttpResponse, HttpResponseNotAllowed, JsonResponse, QueryDict
 from django.urls import NoReverseMatch, path, reverse
@@ -96,6 +100,32 @@ class ReadOnlyEntityWidget(forms.Widget):
             value,
             attrs.get("id", ""),
         )
+
+
+class SheetRowFormMixin:
+    """Row form of a prepopulated sheet: a saved row takes only the cells changed on the posting page."""
+
+    def has_changed(self):
+        """A new row compares with its form initial, so every prepopulated row is saved."""
+        if self.instance.pk is None:
+            return any(bound.field.has_changed(bound.initial, bound.data) for bound in self)
+        return super().has_changed()
+
+    def clean(self):
+        """Keep the saved value of each cell left as drawn; refuse a cell changed here and in the database."""
+        cleaned = super().clean()
+        if self.instance.pk is None:
+            return cleaned
+        for bound in self:
+            hidden = bound.field.hidden_widget()
+            name = bound.html_initial_name
+            if not bound.field.show_hidden_initial or hidden.value_omitted_from_data(self.data, self.files, name):
+                continue
+            if bound.name not in self.changed_data:
+                cleaned.pop(bound.name, None)
+            elif bound.field.has_changed(bound.initial, hidden.value_from_datadict(self.data, self.files, name)):
+                self.add_error(bound.name, gettext("Changed by someone else after this page was loaded. Reload the page."))
+        return cleaned
 
 
 class PrepopulatedInlineMixin:
@@ -221,7 +251,10 @@ class PrepopulatedInlineMixin:
         return existing + len(initial)
 
     def get_formset(self, request, obj=None, **kwargs):
-        FormSet = super().get_formset(request, obj, **kwargs)
+        form = kwargs.pop("form", self.form)
+        if not issubclass(form, SheetRowFormMixin):
+            form = type(form)(form.__name__, (SheetRowFormMixin, form), {})
+        FormSet = super().get_formset(request, obj, form=form, **kwargs)
         inline, req = self, request
 
         class PrepopulatedFormSet(FormSet):
@@ -232,6 +265,10 @@ class PrepopulatedInlineMixin:
                     if initial:
                         kw["initial"] = initial
                 super().__init__(*args, **kw)
+                parent = self.instance
+                if is_bound and parent.pk is not None and transaction.get_connection().in_atomic_block:
+                    # Rows are read after this lock: saves of one document compare and write in turn.
+                    list(type(parent)._default_manager.select_for_update().filter(pk=parent.pk).values_list("pk"))
 
             def _saved_by_entity(self):
                 """Saved items of this document not posted as initial forms, by entity pk."""
@@ -279,6 +316,8 @@ class PrepopulatedInlineMixin:
             formfield.disabled = True
             formfield.required = False
             formfield.widget.attrs.update({"tabindex": "-1", "class": "erp-computed"})
+        elif db_field.name != self.prepopulation_field:
+            formfield.show_hidden_initial = True
 
         widget = formfield.widget
         if self.numeric_text_inputs and getattr(widget, "input_type", None) == "number":
@@ -498,23 +537,36 @@ class GridAutosaveAdminMixin:
     def _autosave_header_fields(self):
         return getattr(self, "header_lookup_fields", ()) or ()
 
+    def _autosave_saved_parent(self, request, cleaned_data):
+        """The saved document with the posted header fields, if the user may change it."""
+        header = self._autosave_header_fields()
+        if not header or not all(name in cleaned_data for name in header):
+            return None
+        existing = self.get_queryset(request).filter(**{name: cleaned_data[name] for name in header}).first()
+        return existing if existing is not None and self.has_change_permission(request, existing) else None
+
     def _autosave_get_or_create_parent(self, request):
         """Return ``(obj, created, errors)`` for an add-page autosave."""
         ModelForm = self.get_form(request, None, change=False)
         form = ModelForm(request.POST, request.FILES)
         if form.is_valid():
-            obj = self.save_form(request, form, change=False)
-            self.save_model(request, obj, form, change=False)
+            try:
+                with transaction.atomic():
+                    obj = self.save_form(request, form, change=False)
+                    self.save_model(request, obj, form, change=False)
+            except IntegrityError:
+                # Another request saved the same header first: continue on its document.
+                existing = self._autosave_saved_parent(request, form.cleaned_data)
+                if existing is None:
+                    raise
+                return existing, False, None
             self.log_addition(request, obj, self.construct_change_message(request, form, None, add=True))
             return obj, True, None
 
         # Already exists (unique header)? Continue on that document.
-        header = self._autosave_header_fields()
-        if header and all(name in form.cleaned_data for name in header):
-            lookup = {name: form.cleaned_data[name] for name in header}
-            existing = self.get_queryset(request).filter(**lookup).first()
-            if existing is not None and self.has_change_permission(request, existing):
-                return existing, False, None
+        existing = self._autosave_saved_parent(request, form.cleaned_data)
+        if existing is not None:
+            return existing, False, None
         return None, False, form.errors
 
     # ── Row ──────────────────────────────────────────────────────────────
@@ -530,7 +582,7 @@ class GridAutosaveAdminMixin:
 
     @staticmethod
     def _autosave_formset_data(post, prefix, row, existing_pk):
-        """Remap the posted row ``<row>-<field>`` to form 0 of a 1-form formset."""
+        """Remap the posted row ``<row>-<field>`` (and ``initial-<row>-<field>``) to form 0 of a 1-form formset."""
         data = QueryDict(mutable=True)
         data.update(
             {
@@ -540,10 +592,10 @@ class GridAutosaveAdminMixin:
                 f"{prefix}-MAX_NUM_FORMS": "1000",
             }
         )
-        start = f"{row}-"
-        for key in post:
-            if key.startswith(start):
-                data.setlist(f"{prefix}-0-{key[len(start):]}", post.getlist(key))
+        for start, target in ((f"{row}-", f"{prefix}-0-"), (f"initial-{row}-", f"initial-{prefix}-0-")):
+            for key in post:
+                if key.startswith(start):
+                    data.setlist(target + key[len(start):], post.getlist(key))
         data[f"{prefix}-0-id"] = str(existing_pk or "")
         return data
 
@@ -617,7 +669,9 @@ class GridAutosaveAdminMixin:
             display = FormSet.form(instance=item, prefix=row)
             for name in display.fields:
                 bound = display[name]
-                values[name] = bound.field.widget.format_value(bound.value())
+                # A cell with an original answers in the original's format (the value a Save posts back).
+                widget = bound.field.hidden_widget() if bound.field.show_hidden_initial else bound.field.widget
+                values[name] = widget.format_value(bound.value())
         opts = self.model._meta
         return JsonResponse(
             {
