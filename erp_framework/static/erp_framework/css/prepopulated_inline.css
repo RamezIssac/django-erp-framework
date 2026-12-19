@@ -99,6 +99,10 @@ tr.form-row.erp-row-error > td {
     background-color: rgba(214, 57, 57, 0.08);
 }
 
+tr.form-row.erp-row-offline > td {
+    background-color: rgba(245, 159, 0, 0.1);
+}
+
 .erp-grid td input.is-invalid {
     border-color: var(--tblr-danger, #d63939);
     box-shadow: 0 0 0 0.15rem rgba(214, 57, 57, 0.25);
@@ -118,6 +122,7 @@ tr.form-row.erp-row-error > td {
 .erp-grid-status.is-saving { color: var(--tblr-primary, #206bc4); }
 .erp-grid-status.is-saved { color: var(--tblr-success, #2fb344); }
 .erp-grid-status.is-error { color: var(--tblr-danger, #d63939); }
+.erp-grid-status.is-offline { color: var(--tblr-warning, #f59f00); }
 
 /* ── Shortcuts footer ── */
 .erp-grid-shortcuts {

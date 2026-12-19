@@ -1,6 +1,7 @@
 from unittest import mock
 
 from django import test
+from django.conf import settings
 from django.contrib.admin.models import LogEntry
 from django.test import RequestFactory
 from django.contrib.auth import get_user_model
@@ -102,3 +103,27 @@ class TestAdminDescription(test.TestCase):
         for base, model in [(EntityAdmin, Client), (TransactionAdmin, SimpleSales), (LogEntryAdmin, LogEntry)]:
             with self.subTest(base=base.__name__):
                 self.assertIsNone(self.get_context(base, model)["description"])
+
+
+def documented_app_order():
+    """INSTALLED_APPS with ``erp_framework.admin`` before the theme, as the install docs list them."""
+    apps = [app for app in settings.INSTALLED_APPS if app != "erp_framework.admin"]
+    apps.insert(apps.index("jazzy_tabler"), "erp_framework.admin")
+    return apps
+
+
+@test.override_settings(ROOT_URLCONF="reporting_tests.urls", INSTALLED_APPS=documented_app_order())
+class TestSaveShortcuts(test.TestCase):
+    """Every admin form loads the Alt+E / Alt+C / Alt+N save shortcuts."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        User.objects.create_superuser(username="admin", password="admin", email="")
+
+    def test_entity_and_sheet_forms_load_the_shortcuts(self):
+        self.client.login(username="admin", password="admin")
+        for url_name in ("reporting_tests_client_add", "reporting_tests_journal_add"):
+            with self.subTest(url_name):
+                response = self.client.get(reverse(f"erp_framework:{url_name}"))
+                self.assertContains(response, "erp_framework/js/save_shortcuts.js")

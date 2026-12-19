@@ -27,6 +27,8 @@
  * Autosave: when a cell is committed (change event: blur, Enter...), the row
  * is POSTed (htmx.ajax) to the autosave endpoint. Saves are queued one at a
  * time; the page "Save" button waits for the queue before submitting.
+ * A send with no response (network error, timeout) or a 5xx is retried with
+ * backoff and at once on `online`; Save also waits while the browser is offline.
  *
  * Dispatches `erp:totals` on the inline group (detail: {totals, summaries})
  * after every recalculation, and `erp:saved` (detail: {row, response}) after
@@ -440,6 +442,68 @@
   };
 
   // ── Autosave ────────────────────────────────────────────────────────────
+  // Send timeout and retry backoff (ms); tests may shorten them.
+  var network = { timeout: 20000, retryDelays: [2000, 4000, 8000, 15000, 30000] };
+
+  /** Resolves after `ms`, or as soon as the browser reports it is back online. */
+  function waitForRetry(ms) {
+    return new Promise(function (resolve) {
+      var timer = setTimeout(done, ms);
+      function done() {
+        clearTimeout(timer);
+        window.removeEventListener("online", done);
+        resolve();
+      }
+      window.addEventListener("online", done);
+    });
+  }
+
+  /**
+   * One submit guard per form, shared by its autosave grids: "Save" waits for
+   * every queue and for the connection, then submits with the same button.
+   */
+  function guardSave(form) {
+    if (form.__erpSaveGuard) return;
+    form.__erpSaveGuard = true;
+    form.addEventListener("submit", function (event) {
+      var grids = Array.prototype.map
+        .call(form.querySelectorAll(".erp-grid"), function (group) {
+          return group.__erpGrid;
+        })
+        .filter(function (grid) {
+          return grid && grid.autosave;
+        });
+      var busy = grids.some(function (grid) {
+        return grid.busy();
+      });
+      if (navigator.onLine && !busy) return;
+      event.preventDefault();
+      var first = !form.__erpHeldSave;
+      form.__erpHeldSave = { submitter: event.submitter };
+      grids.forEach(function (grid) {
+        grid.setStatus();
+      });
+      if (!first) return;
+      Promise.all(
+        grids.map(function (grid) {
+          return grid.flush();
+        })
+      )
+        .then(function () {
+          if (navigator.onLine) return;
+          return new Promise(function (resolve) {
+            window.addEventListener("online", resolve, { once: true });
+          });
+        })
+        .then(function () {
+          var submitter = form.__erpHeldSave.submitter;
+          form.__erpHeldSave = null;
+          if (submitter && form.requestSubmit) form.requestSubmit(submitter);
+          else form.submit();
+        });
+    });
+  }
+
   Grid.prototype.setupAutosave = function (options) {
     var self = this;
     this.autosave = options;
@@ -448,6 +512,7 @@
     this.queue = Promise.resolve();
     this.pending = []; // rows waiting, in order
     this.inflight = 0;
+    this.waitingRow = null; // row waiting to be sent again after a network failure
     this.failed = new Set();
 
     var status = document.createElement("div");
@@ -457,18 +522,11 @@
     this.totalsBar.insertBefore(status, this.totalsBar.firstChild);
     this.statusEl = status;
 
-    if (this.form) {
-      // "Save" waits for queued autosaves, then submits with the same button.
-      this.form.addEventListener("submit", function (event) {
-        if (!self.busy()) return;
-        event.preventDefault();
-        var submitter = event.submitter;
-        self.flush().then(function () {
-          if (submitter && self.form.requestSubmit) self.form.requestSubmit(submitter);
-          else self.form.submit();
-        });
-      });
-    }
+    if (this.form) guardSave(this.form);
+    // htmx.ajax takes no timeout option: set it on the autosave requests only.
+    document.body.addEventListener("htmx:configRequest", function (event) {
+      if (event.detail.path === options.url) event.detail.timeout = network.timeout;
+    });
     window.addEventListener("beforeunload", function (event) {
       if (self.busy() || self.failed.size) {
         event.preventDefault();
@@ -478,7 +536,7 @@
   };
 
   Grid.prototype.busy = function () {
-    return this.pending.length > 0 || this.inflight > 0;
+    return this.pending.length > 0 || this.inflight > 0 || this.waitingRow !== null;
   };
 
   Grid.prototype.flush = function () {
@@ -491,17 +549,17 @@
   Grid.prototype.setStatus = function () {
     var m = this.messages;
     var el = this.statusEl;
-    el.classList.remove("is-saving", "is-error", "is-saved");
-    if (this.busy()) {
-      el.textContent = m.saving || "Saving…";
-      el.classList.add("is-saving");
-    } else if (this.failed.size) {
-      el.textContent = (m.failed || "%(count)s rows not saved").replace("%(count)s", this.failed.size);
-      el.classList.add("is-error");
-    } else {
-      el.textContent = m.saved || "All changes saved";
-      el.classList.add("is-saved");
-    }
+    var offline = this.waitingRow !== null || !!(this.form && this.form.__erpHeldSave && !navigator.onLine);
+    var saving = !offline && this.busy();
+    var state = offline ? m.offline || "Connection lost, retrying…" : saving ? m.saving || "Saving…" : "";
+    var failed = this.failed.size
+      ? (m.failed || "%(count)s rows not saved").replace("%(count)s", this.failed.size)
+      : "";
+    el.textContent = [state, failed].filter(Boolean).join(" · ") || m.saved || "All changes saved";
+    el.classList.toggle("is-offline", offline);
+    el.classList.toggle("is-saving", saving);
+    el.classList.toggle("is-error", !state && !!failed);
+    el.classList.toggle("is-saved", !state && !failed);
   };
 
   Grid.prototype.scheduleSave = function (row) {
@@ -594,7 +652,9 @@
         body.append(k, v);
       });
     });
-    return fetch(url, { method: "POST", body: body, headers: headers, credentials: "same-origin" }).then(
+    var init = { method: "POST", body: body, headers: headers, credentials: "same-origin" };
+    init.signal = AbortSignal.timeout(network.timeout);
+    return fetch(url, init).then(
       function (r) {
         return r
           .json()
@@ -611,8 +671,9 @@
     );
   };
 
-  Grid.prototype.saveRow = function (row) {
+  Grid.prototype.saveRow = function (row, attempt) {
     var self = this;
+    attempt = attempt || 0;
     var i = this.pending.indexOf(row);
     if (i !== -1) this.pending.splice(i, 1);
     this.inflight++;
@@ -622,6 +683,10 @@
     return this.post(this.payload(row)).then(function (result) {
       self.inflight--;
       row.classList.remove("erp-row-saving");
+      // No response: retry until the network is back. A server error: retry a few times.
+      var retries = network.retryDelays.length;
+      if (result.status === 0 || (result.status >= 500 && attempt < retries)) return self.retryRow(row, attempt);
+      self.waitingRow = null;
       self.clearErrors(row);
       var data = result.data || {};
       if (result.status === 200 && data.ok) {
@@ -642,6 +707,21 @@
         self.showErrors(row, data.errors || { __all__: [self.messages.error || "Could not save this row."] });
       }
       self.setStatus();
+    });
+  };
+
+  /** Keep the row at the head of the queue, marked as waiting, and send it again after a backoff. */
+  Grid.prototype.retryRow = function (row, attempt) {
+    var self = this;
+    var delays = network.retryDelays;
+    this.waitingRow = row;
+    this.failed.delete(row);
+    this.clearErrors(row);
+    row.classList.add("erp-row-offline");
+    row.title = this.messages.rowOffline || "Not saved yet: waiting for the connection.";
+    this.setStatus();
+    return waitForRetry(delays[Math.min(attempt, delays.length - 1)]).then(function () {
+      return self.saveRow(row, attempt + 1);
     });
   };
 
@@ -734,7 +814,7 @@
   };
 
   Grid.prototype.clearErrors = function (row) {
-    row.classList.remove("erp-row-error");
+    row.classList.remove("erp-row-error", "erp-row-offline");
     row.removeAttribute("title");
     row.querySelectorAll(".is-invalid").forEach(function (el) {
       el.classList.remove("is-invalid");
@@ -774,7 +854,7 @@
     });
   }
 
-  window.erpPrepopulatedGrid = { init: init, compile: compile, Grid: Grid };
+  window.erpPrepopulatedGrid = { init: init, compile: compile, Grid: Grid, network: network };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);
