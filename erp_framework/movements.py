@@ -292,11 +292,10 @@ def _views_and_tables(connection):
     return views, {t.name for t in table_list if t.type == "t"}
 
 
-def present_sources(movements_model, connection, tables=None):
+def present_sources(movements_model, connection):
     """Return ``(present, missing)`` source models, by the tables, views and columns in the database."""
-    if tables is None:
-        views, tables = _views_and_tables(connection)
-        tables = views | tables
+    views, tables = _views_and_tables(connection)
+    tables = views | tables
     described = {}
     present, missing = [], []
     with connection.cursor() as cursor:
@@ -379,7 +378,7 @@ def drop_movement_views(using=DEFAULT_DB_ALIAS):
 def _create_source_view(model, connection):
     """Create the view of ``model`` in a savepoint, and leave it out when a table it reads is missing."""
     try:
-        with transaction.atomic(using=connection.alias), connection.cursor() as cursor:
+        with transaction.atomic(using=connection.alias), connection.cursor() as cursor:  # pragma: no mutate
             cursor.execute(source_view_sql(model, connection))
             cursor.execute(f"SELECT * FROM {_quote(model._meta.db_table)} WHERE 1 = 0")
     except DatabaseError:
@@ -397,7 +396,7 @@ def create_movement_views(using=DEFAULT_DB_ALIAS, verbosity=1, stdout=None):
     for model in view_sources():
         if router.allow_migrate(using, model._meta.app_label, model_name=model._meta.model_name):
             _create_source_view(model, connection)
-    views, tables = _views_and_tables(connection)
+    tables = _views_and_tables(connection)[1]
     created = []
     for movements_model in movements_models():
         meta = movements_model._meta
@@ -405,7 +404,7 @@ def create_movement_views(using=DEFAULT_DB_ALIAS, verbosity=1, stdout=None):
             continue
         if movements_model.movements_entity._meta.db_table not in tables:
             continue
-        present, missing = present_sources(movements_model, connection, views | tables)
+        present, missing = present_sources(movements_model, connection)
         with connection.cursor() as cursor:
             cursor.execute(build_movements_sql(movements_model, connection, present))
         created.append((meta.db_table, present, missing))

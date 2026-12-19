@@ -343,6 +343,19 @@ class MovementsReportTests(TestCase):
                 created = create_movement_views(verbosity=0)
                 self.assertEqual([name for name, _present, _missing in created], expected)
 
+    def test_router_decides_each_source_view(self):
+        """A router refusing TillShortfall on this database leaves its view out of the treasury view."""
+        allow_migrate = movements.router.allow_migrate
+
+        def no_till_shortfall(using, app_label, **hints):
+            refused = (using, app_label, hints.get("model_name")) == ("default", "movements_tests", "tillshortfall")
+            return not refused and allow_migrate(using, app_label, **hints)
+
+        with mock.patch.object(movements.router, "allow_migrate", no_till_shortfall):
+            created = dict((name, missing) for name, _present, missing in create_movement_views(verbosity=0))
+        self.assertEqual(created[TREASURY_VIEW], [TillShortfall])
+        self.assertNotIn(SOURCE_VIEW, movements._views_and_tables(connection)[0])
+
     def test_migrate_receivers_run_once_per_command(self):
         configs = _migrated_app_configs()
         for sender, plan in ((configs[1], []), (configs[0], None)):
