@@ -20,6 +20,7 @@ from .models import (
     CustomerPayment,
     Movement,
     Sale,
+    TillCount,
     Treasury,
     TreasuryMovements,
 )
@@ -28,6 +29,7 @@ CUSTOMER_VIEW = "erp_movements_movements_tests_customermovements"
 TREASURY_VIEW = "erp_movements_movements_tests_treasurymovements"
 PROJECT_VIEW = "erp_movements_movements_project_tests_customersales"
 ALL_VIEWS = [PROJECT_VIEW, CUSTOMER_VIEW, TREASURY_VIEW]
+SOURCE_VIEW = "movements_tests_tillshortfall"
 WHEN = datetime.datetime(2026, 3, 1, tzinfo=datetime.timezone.utc)
 
 
@@ -123,6 +125,8 @@ class MovementsMigrateTests(TransactionTestCase):
             "table or column not migrated yet"
         )
         self.assertIn(line, output.splitlines())
+        self.assertIn(f"  Movements view {TREASURY_VIEW} skips movements_tests.TillShortfall: "
+                      "table or column not migrated yet", output.splitlines())
         sql = StringIO()
         call_command("rebuild_movement_views", "--sql", stdout=sql)
         self.assertNotIn("movements_tests_movement", sql.getvalue())
@@ -136,6 +140,21 @@ class MovementsMigrateTests(TransactionTestCase):
         self.assertEqual(movement_views(), ALL_VIEWS)
         self.assertEqual(
             list(CustomerMovements.objects.values_list("type", "value")), [("sale", 300)]
+        )
+
+    def test_view_source_is_rebuilt_on_migrate(self):
+        """Migrating the till count table away and back drops the source view, then rebuilds it."""
+        till = Treasury.objects.create(name="Till", **self.stamp())
+        TillCount.objects.create(treasury=till, date=WHEN, shortfall=7)
+        self.assertIn(SOURCE_VIEW, _views_and_tables(connection)[0])
+        output = migrate("0005")  # drops movements_tests_tillcount, which the view reads
+        self.assertNotIn(SOURCE_VIEW, _views_and_tables(connection)[0])
+        self.assertIn(f"{TREASURY_VIEW} skips movements_tests.TillShortfall", output)
+        self.assertEqual(TreasuryMovements.objects.count(), 0)
+        self.assertNotIn("skips", migrate())
+        TillCount.objects.create(treasury=till, date=WHEN, shortfall=5)
+        self.assertEqual(
+            list(TreasuryMovements.objects.values_list("type", "value")), [("tillshortfall", 5)]
         )
 
     def test_alter_without_the_hook_fails(self):

@@ -23,6 +23,7 @@ from erp_framework.movements import (
     drop_movement_views_before_migrate,
     movements_models,
     present_sources,
+    source_view_sql,
 )
 from erp_framework.management.commands.rebuild_movement_views import Command as RebuildCommand
 from erp_framework.reporting.views import ReportView
@@ -37,10 +38,12 @@ from .models import (
     Sale,
     SaleReturn,
     ServiceInvoice,
+    TillCount,
+    TillShortfall,
     Treasury,
     TreasuryMovements,
 )
-from .test_movements_migrate import ALL_VIEWS, CUSTOMER_VIEW, PROJECT_VIEW, TREASURY_VIEW, movement_views
+from .test_movements_migrate import ALL_VIEWS, CUSTOMER_VIEW, PROJECT_VIEW, SOURCE_VIEW, TREASURY_VIEW, movement_views
 
 
 def at(day):
@@ -188,6 +191,13 @@ class MovementsReportTests(TestCase):
             self.debit_credit(TreasuryMovements, Treasury), {"Till": (540, 15)}
         )
 
+    def test_view_source_rows_count_with_their_sign(self):
+        """Till counts reach the treasury balance as credit through the TillShortfall view, with no migrate."""
+        TillCount.objects.create(treasury=self.till, date=at(datetime.date(2026, 3, 3)), shortfall=7)
+        TillCount.objects.create(treasury=self.till, date=at(datetime.date(2026, 3, 4)), shortfall=0)
+        self.assertIn(("tillshortfall", 7), TreasuryMovements.objects.values_list("type", "value"))
+        self.assertEqual(report_rows(TreasuryBalance), {"Till": (540, 22)})
+
     def test_documented_report_class_filters_by_the_movement_types(self):
         """A report on a movements model takes its lists from the declarations, with no list on the class."""
         plus, minus = CustomerBalance().get_doc_types_q_filters()
@@ -273,13 +283,13 @@ class MovementsReportTests(TestCase):
     def test_rebuild_command_reports_each_view_on_its_own_line(self):
         out = StringIO()
         call_command("rebuild_movement_views", stdout=out)
-        self.assertIn("Rebuilt erp_movements_movements_tests_treasurymovements over 1 source table(s).", out.getvalue().splitlines())
+        self.assertIn("Rebuilt erp_movements_movements_tests_treasurymovements over 2 source table(s).", out.getvalue().splitlines())
         self.assertTrue(RebuildCommand.help)
 
     def test_rebuild_command_sql_is_each_view_over_its_present_sources(self):
         out = StringIO()
         call_command("rebuild_movement_views", "--sql", stdout=out)
-        expected = "".join(
+        expected = source_view_sql(TillShortfall, connection) + ";\n" + "".join(
             build_movements_sql(movements_model, connection, present_sources(movements_model, connection)[0]) + ";\n"
             for movements_model in movements_models()
         )
@@ -289,7 +299,7 @@ class MovementsReportTests(TestCase):
     def test_drop_keeps_other_views(self):
         with connection.cursor() as cursor:
             cursor.execute('CREATE VIEW "reporting_snapshot" AS SELECT 1 AS "id"')
-        self.assertEqual(drop_movement_views(), ALL_VIEWS)
+        self.assertEqual(drop_movement_views(), [*ALL_VIEWS, SOURCE_VIEW])
         self.assertIn("reporting_snapshot", movements._views_and_tables(connection)[0])
 
     def test_drop_removes_views_under_the_legacy_ledger_name(self):
@@ -297,7 +307,7 @@ class MovementsReportTests(TestCase):
             cursor.execute('CREATE VIEW "erp_ledger_movements_tests_customer" AS SELECT 1 AS "id"')
         self.assertEqual(
             drop_movement_views(),
-            ["erp_ledger_movements_tests_customer", *ALL_VIEWS],
+            ["erp_ledger_movements_tests_customer", *ALL_VIEWS, SOURCE_VIEW],
         )
         self.assertEqual(movements._views_and_tables(connection)[0] & {"erp_ledger_movements_tests_customer"}, set())
 
@@ -305,7 +315,7 @@ class MovementsReportTests(TestCase):
         for verbosity, lines in (
             (None, []),
             (1, []),
-            (2, [f"  Movements view {PROJECT_VIEW}: 2 source table(s)", f"  Movements view {CUSTOMER_VIEW}: 2 source table(s)", f"  Movements view {TREASURY_VIEW}: 1 source table(s)"]),
+            (2, [f"  Movements view {PROJECT_VIEW}: 2 source table(s)", f"  Movements view {CUSTOMER_VIEW}: 2 source table(s)", f"  Movements view {TREASURY_VIEW}: 2 source table(s)"]),
         ):
             with self.subTest(verbosity=verbosity):
                 out = StringIO()
