@@ -59,7 +59,7 @@ Object.defineProperty(navigator, "onLine", { configurable: true, get: function (
 BACK_ONLINE = "window.__offline = false; window.__failNetwork = false; window.dispatchEvent(new Event('online'));"
 
 
-@override_settings(ROOT_URLCONF="reporting_tests.urls", USE_TZ=False, INSTALLED_APPS=documented_app_order())
+@override_settings(ROOT_URLCONF="docs_tests.urls", USE_TZ=False, INSTALLED_APPS=documented_app_order())
 class GridAutosaveBrowserTest(SeleniumTestCase, StaticLiveServerTestCase):
     """The sheet retries network failures, holds Save offline, and the Alt shortcuts press the buttons."""
 

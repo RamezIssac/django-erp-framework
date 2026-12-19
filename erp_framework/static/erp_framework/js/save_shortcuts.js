@@ -1,5 +1,5 @@
 /**
- * erp_framework: save shortcuts on every admin form (loaded by admin/base_site.html).
+ * erp_framework: save shortcuts on every admin form (erp_framework/includes/save_shortcuts.html).
  *
  *   Alt+E  Save
  *   Alt+C  Save and continue editing
