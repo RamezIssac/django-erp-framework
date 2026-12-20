@@ -146,51 +146,61 @@ DATE_RANGE_PRESET_LABELS = {
 }
 
 
+def select2_options(select2):
+    """Return the select2 options: width, direction and language, then the project's ``options``."""
+    language = get_select2_language()
+    return {
+        "width": "100%",
+        "dir": "rtl" if get_language_bidi() else "ltr",
+        **({"language": language} if language else {}),
+        **select2["options"],
+    }
+
+
+def date_range_options(date_range):
+    """Return the daterangepicker options in the active language, then the project's ``options`` and ``locale``."""
+    rtl = get_language_bidi()
+    options = date_range["options"]
+    locale = {
+        "format": date_range["format"],
+        "applyLabel": gettext("Apply"),
+        "cancelLabel": gettext("Cancel"),
+        "customRangeLabel": gettext("Custom range"),
+        "daysOfWeek": [str(WEEKDAYS_ABBR[day]) for day in (6, 0, 1, 2, 3, 4, 5)],
+        "monthNames": [str(MONTHS[month]) for month in range(1, 13)],
+        "firstDay": int(get_format("FIRST_DAY_OF_WEEK")),
+        "direction": "rtl" if rtl else "ltr",
+    }
+    return {
+        "autoUpdateInput": False,
+        "showDropdowns": True,
+        "opens": "left" if rtl else "right",
+        **options,
+        "locale": {**locale, **options.get("locale", {})},
+    }
+
+
 @register.simple_tag
 def get_report_form_widgets():
     """Return the report filter form widgets' asset URLs (``css``, ``js``) and the ``config`` read by report_form_widgets.js."""
     widgets = app_settings.get_report_form_widgets()
     select2, date_range = widgets["select2"], widgets["date_range"]
-    rtl = get_language_bidi()
     css, js = [], []
     config = {"select2": {"enabled": select2["enabled"]}, "date_range": {"enabled": date_range["enabled"]}}
     if select2["enabled"]:
-        language = get_select2_language()
+        config["select2"]["options"] = select2_options(select2)
         css += select2["css"]
         js += select2["js"]
-        if language:
+        if language := get_select2_language():
             js.append(f"admin/js/vendor/select2/i18n/{language}.js")
-        config["select2"]["options"] = {
-            "width": "100%",
-            "dir": "rtl" if rtl else "ltr",
-            **({"language": language} if language else {}),
-            **select2["options"],
-        }
     if date_range["enabled"]:
-        css += date_range["css"]
-        js += date_range["js"]
-        options = date_range["options"]
-        locale = {
-            "format": date_range["format"],
-            "applyLabel": gettext("Apply"),
-            "cancelLabel": gettext("Cancel"),
-            "customRangeLabel": gettext("Custom range"),
-            "daysOfWeek": [str(WEEKDAYS_ABBR[day]) for day in (6, 0, 1, 2, 3, 4, 5)],
-            "monthNames": [str(MONTHS[month]) for month in range(1, 13)],
-            "firstDay": int(get_format("FIRST_DAY_OF_WEEK")),
-            "direction": "rtl" if rtl else "ltr",
-        }
+        config["date_range"]["options"] = date_range_options(date_range)
         config["date_range"]["presets"] = [
             [preset, str(DATE_RANGE_PRESET_LABELS[preset])] if isinstance(preset, str) else list(preset)
             for preset in date_range["presets"]
         ]
-        config["date_range"]["options"] = {
-            "autoUpdateInput": False,
-            "showDropdowns": True,
-            "opens": "left" if rtl else "right",
-            **options,
-            "locale": {**locale, **options.get("locale", {})},
-        }
+        css += date_range["css"]
+        js += date_range["js"]
     js.append("erp_framework/js/report_form_widgets.js")
     media = Media()
     return {
