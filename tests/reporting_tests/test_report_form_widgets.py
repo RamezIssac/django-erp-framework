@@ -49,8 +49,33 @@ class ReportFormWidgetsTest(TestCase):
         self.assertIn("/static/erp_framework/css/daterangepicker.css", stylesheets)
         self.assertEqual(config["select2"]["options"], {"width": "100%", "dir": "ltr", "language": "en"})
         self.assertEqual(config["date_range"]["presets"][0], ["today", "Today"])
-        self.assertEqual(config["date_range"]["options"]["locale"]["format"], "YYYY-MM-DD HH:mm:ss")
-        self.assertEqual(config["date_range"]["options"]["opens"], "right")
+        self.assertEqual(
+            config["date_range"]["options"],
+            {
+                "autoUpdateInput": False,
+                "showDropdowns": True,
+                "opens": "right",
+                "locale": {
+                    "format": "YYYY-MM-DD HH:mm:ss",
+                    "applyLabel": "Apply",
+                    "cancelLabel": "Cancel",
+                    "customRangeLabel": "Custom range",
+                    "daysOfWeek": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+                    "monthNames": [
+                        "January", "February", "March", "April", "May", "June",
+                        "July", "August", "September", "October", "November", "December",
+                    ],
+                    "firstDay": 0,
+                    "direction": "ltr",
+                },
+            },
+        )
+
+    def test_language_without_select2_translation(self):
+        with translation.override("tlh"):
+            scripts, _, config = self.get_page()
+        self.assertEqual(config["select2"]["options"], {"width": "100%", "dir": "ltr"})
+        self.assertFalse([src for src in scripts if "/i18n/" in src])
 
     def test_arabic_is_right_to_left(self):
         with translation.override("ar"):
