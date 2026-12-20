@@ -36,6 +36,7 @@ class ReportFormWidgetsTest(TestCase):
         return scripts, stylesheets, json.loads(page("#erp-report-form-widgets").text())
 
     def test_page_loads_both_widgets(self):
+        """The page loads both widgets' assets, the init script last, and the default options."""
         scripts, stylesheets, config = self.get_page()
         for src in (
             "/static/erp_framework/js/select2_compat.js",
@@ -72,12 +73,14 @@ class ReportFormWidgetsTest(TestCase):
         )
 
     def test_language_without_select2_translation(self):
+        """A language select2 does not translate gets no ``language`` option and no i18n file."""
         with translation.override("tlh"):
             scripts, _, config = self.get_page()
         self.assertEqual(config["select2"]["options"], {"width": "100%", "dir": "ltr"})
         self.assertFalse([src for src in scripts if "/i18n/" in src])
 
     def test_arabic_is_right_to_left(self):
+        """Arabic loads select2's Arabic file and gives both widgets a right-to-left, translated config."""
         with translation.override("ar"):
             scripts, _, config = self.get_page()
         self.assertIn("/static/admin/js/vendor/select2/i18n/ar.js", scripts)
@@ -89,6 +92,7 @@ class ReportFormWidgetsTest(TestCase):
 
     @widget_settings(select2={"enabled": False})
     def test_select2_off(self):
+        """``select2.enabled = False`` drops select2's assets and keeps the picker."""
         scripts, stylesheets, config = self.get_page()
         self.assertNotIn("/static/admin/js/vendor/select2/select2.full.min.js", scripts)
         self.assertNotIn("/static/admin/css/vendor/select2/select2.min.css", stylesheets)
@@ -97,6 +101,7 @@ class ReportFormWidgetsTest(TestCase):
 
     @widget_settings(date_range={"enabled": False})
     def test_date_range_off(self):
+        """``date_range.enabled = False`` drops the picker's assets and keeps select2."""
         scripts, stylesheets, config = self.get_page()
         self.assertFalse([src for src in scripts if "daterangepicker" in src])
         self.assertFalse([href for href in stylesheets if "daterangepicker" in href])
@@ -108,12 +113,13 @@ class ReportFormWidgetsTest(TestCase):
         date_range={
             "js": ("https://cdn.example.com/picker.js",),
             "css": (),
-            "presets": ["today", ["last_7_days", "Last 7 days"]],
+            "presets": ["today", ["last_7_days", "Last 7 days"], "next_week"],
             "format": "DD/MM/YYYY",
             "options": {"opens": "center", "locale": {"applyLabel": "OK"}},
         },
     )
     def test_assets_and_options_overridden(self):
+        """Replaced assets render in order; options, presets, format and locale merge over the defaults."""
         scripts, stylesheets, config = self.get_page()
         self.assertEqual(
             scripts,
@@ -126,7 +132,9 @@ class ReportFormWidgetsTest(TestCase):
         )
         self.assertEqual([href for href in stylesheets if "select2" in href or "picker" in href], ["/static/project/select2.css"])
         self.assertEqual(config["select2"]["options"]["minimumInputLength"], 2)
-        self.assertEqual(config["date_range"]["presets"], [["today", "Today"], ["last_7_days", "Last 7 days"]])
+        self.assertEqual(
+            config["date_range"]["presets"], [["today", "Today"], ["last_7_days", "Last 7 days"], ["next_week", "next_week"]]
+        )
         options = config["date_range"]["options"]
         self.assertEqual((options["opens"], options["locale"]["applyLabel"]), ("center", "OK"))
         self.assertEqual((options["locale"]["format"], options["locale"]["cancelLabel"]), ("DD/MM/YYYY", "Cancel"))

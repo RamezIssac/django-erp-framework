@@ -196,7 +196,7 @@ def get_report_form_widgets():
     if date_range["enabled"]:
         config["date_range"]["options"] = date_range_options(date_range)
         config["date_range"]["presets"] = [
-            [preset, str(DATE_RANGE_PRESET_LABELS[preset])] if isinstance(preset, str) else list(preset)
+            [preset, str(DATE_RANGE_PRESET_LABELS.get(preset, preset))] if isinstance(preset, str) else list(preset)
             for preset in date_range["presets"]
         ]
         css += date_range["css"]
