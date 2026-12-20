@@ -67,6 +67,22 @@ The function should have this signature.
 
 
 
+``report_form_widgets``
+-----------------------
+
+Turns off, replaces the assets of, or passes options to the report filter form's select2 boxes and date range
+picker. See :ref:`report_form_widgets`.
+
+.. code-block:: python
+
+    ERP_FRAMEWORK_SETTINGS = {
+        "report_form_widgets": {
+            "select2": {"options": {"minimumInputLength": 2}},
+            "date_range": {"presets": ["this_month", "last_month"]},
+        },
+    }
+
+
 Jazzy Tabler settings
 =====================
 
