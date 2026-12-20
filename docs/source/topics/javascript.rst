@@ -22,6 +22,12 @@ helper functions
 
 ``parseArabicNumbers``
 
+window.erpReportFormWidgets
+---------------------------
+
+Sets up select2 and the date range picker on the report filter form, and fires ``erp:report-form-ready`` on the form.
+See :ref:`report_form_widgets` for its functions and an example.
+
 $.erp_framework.report_loader
 ------------------------------
 

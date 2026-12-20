@@ -366,3 +366,35 @@ msgstr "اختر صفحة من القائمة للبدء."
 #: docs/templates/erp_docs/index.html:15
 msgid "No documentation pages are available yet."
 msgstr "لا توجد صفحات توثيق متاحة بعد."
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Today"
+msgstr "اليوم"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "This week"
+msgstr "هذا الأسبوع"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "This month"
+msgstr "هذا الشهر"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Last month"
+msgstr "الشهر الماضي"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "This year"
+msgstr "هذا العام"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Apply"
+msgstr "تطبيق"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Cancel"
+msgstr "إلغاء"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Custom range"
+msgstr "فترة مخصصة"

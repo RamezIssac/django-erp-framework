@@ -21,6 +21,7 @@
 
         {% if form %}
             {% include "slick_reporting/report_form.html" %}
+            {% block report_form_widgets %}{% include "erp_framework/report_form_widgets.html" %}{% endblock %}
         {% endif %}
 
 
