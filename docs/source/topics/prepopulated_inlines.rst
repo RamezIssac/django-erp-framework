@@ -55,6 +55,18 @@ Behaviour
 * **Saving never duplicates rows**: if a *new* row's entity is already saved for
   the document (autosave, another tab, a page opened earlier), the row is bound to
   that item and updated.
+* **Saving never reverts a change made elsewhere**: each editable cell carries
+  its original value (``show_hidden_initial``). On a saved row, autosave and Save
+  write only the cells changed on the page. A cell left as drawn keeps the
+  database value (for example a re-pricing applied after the page loaded). A cell
+  changed both on the page and in the database since the page loaded is refused
+  with "Changed by someone else after this page was loaded. Open the document
+  again to see the saved value." After each autosave, the saved values become
+  the cells' originals.
+
+  Note: set ``DATA_UPLOAD_MAX_NUMBER_FIELDS`` above the sheet's field count (two
+  per editable cell, plus the row id and entity), not Django's default of 1000,
+  because Django refuses a larger Save with HTTP 400.
 * **Computed fields** and **totals**: see below; totals are updated incrementally.
 * JS hooks: the inline group dispatches ``erp:totals`` (``detail.totals`` and
   ``detail.summaries``) after each recalculation, and ``erp:saved``
@@ -78,6 +90,8 @@ Left / Right             previous / next cell (visual order, right-to-left aware
 Home / End               first / last cell of the row
 Enter / Shift+Enter      next / previous cell, wrapping to the adjacent row
                          (``enter_as_tab = True``)
+Enter in a header input  next header input, from the last one the first cell
+                         of the sheet (``enter_as_tab = True``)
 F2 or double-click       edit inside the cell: Left / Right move the caret
 Escape                   revert the cell to its value when it got focus
 =======================  =====================================================
@@ -98,8 +112,9 @@ lean template whose rows are built in Python by the ``erp_grid_rows`` template
 tag instead of one Django widget template per input. Plain ``<input>`` widgets
 are rendered with the same markup as Django's templates; other widgets fall back
 to normal rendering. On a 526-row x 15-column sheet this takes the page from
-~1.1 s / 6.4 MB to ~0.3 s / 1.6 MB. Set ``fast_rendering = False`` to keep the
-theme's tabular template.
+~1.1 s / 6.4 MB to ~0.3 s / 1.6 MB. Each editable cell's hidden original adds
+about 136 bytes. Set ``fast_rendering = False`` to keep the theme's tabular
+template.
 
 Autosave
 --------
@@ -138,6 +153,11 @@ to ``grid-autosave/``:
   saved, error), and a status line in the totals bar summarises it. The page
   "Save" button waits for the queue, and leaving the page with unsaved rows
   asks for confirmation.
+* The page sends one Save: a second submit while the first is on its way is
+  dropped.
+* Two first-row autosaves on the add page can race to create the document. The
+  create runs in a savepoint; when it fails on the unique header, the row
+  continues on the document the other request saved.
 
 Header changes (e.g. the date) are still saved by the page "Save" button only.
 Autosave doesn't write an admin log entry per cell.
