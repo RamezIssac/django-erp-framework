@@ -130,6 +130,37 @@ def get_template(name, site=None):
     return template
 
 
+# Report filter form widgets, overridden per widget by ERP_FRAMEWORK_SETTINGS["report_form_widgets"].
+REPORT_FORM_WIDGETS = {
+    "select2": {
+        "enabled": True,
+        "js": ("erp_framework/js/select2_compat.js", "admin/js/vendor/select2/select2.full.min.js"),
+        "css": ("admin/css/vendor/select2/select2.min.css",),
+        "options": {},
+    },
+    "date_range": {
+        "enabled": True,
+        "js": (
+            "https://cdn.jsdelivr.net/npm/moment@2.30.1/moment.min.js",
+            "https://cdn.jsdelivr.net/npm/daterangepicker@3.1.0/daterangepicker.min.js",
+        ),
+        "css": (
+            "https://cdn.jsdelivr.net/npm/daterangepicker@3.1.0/daterangepicker.css",
+            "erp_framework/css/daterangepicker.css",
+        ),
+        "presets": ["today", "this_week", "this_month", "last_month", "this_year"],
+        "format": "YYYY-MM-DD HH:mm:ss",
+        "options": {},
+    },
+}
+
+
+def get_report_form_widgets():
+    """Return the report form widget settings: each widget's project keys over its defaults, read on each call."""
+    user = getattr(settings, "ERP_FRAMEWORK_SETTINGS", {}).get("report_form_widgets", {})
+    return {name: {**defaults, **user.get(name, {})} for name, defaults in REPORT_FORM_WIDGETS.items()}
+
+
 ENTITY_STR_FORMAT = ERP_FRAMEWORK_SETTINGS.get("ENTITY_STR_FORMAT", "{name}")
 TRANSACTION_STR_FORMAT = ERP_FRAMEWORK_SETTINGS.get("TRANSACTION_STR_FORMAT", "{verbose_name}-{slug}")
 STR_FORMATS = ERP_FRAMEWORK_SETTINGS.get("STR_FORMATS", {})

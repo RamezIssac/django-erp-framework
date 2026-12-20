@@ -391,3 +391,35 @@ msgstr "انقطع الاتصال، جارٍ إعادة المحاولة…"
 #: admin/prepopulated.py:354
 msgid "Not saved yet: waiting for the connection."
 msgstr "لم يُحفظ بعد: في انتظار عودة الاتصال."
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Today"
+msgstr "اليوم"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "This week"
+msgstr "هذا الأسبوع"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "This month"
+msgstr "هذا الشهر"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Last month"
+msgstr "الشهر الماضي"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "This year"
+msgstr "هذا العام"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Apply"
+msgstr "تطبيق"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Cancel"
+msgstr "إلغاء"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Custom range"
+msgstr "فترة مخصصة"
