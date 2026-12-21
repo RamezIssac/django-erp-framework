@@ -51,7 +51,7 @@ class ReportPrint(PrintHTMLExport):
         filters = []
         for name, field in form.fields.items() if form else ():
             value = form.cleaned_data.get(name)
-            if name in ("start_date", "end_date") or isinstance(value, bool) or value in (None, ""):
+            if name in ("start_date", "end_date") or isinstance(value, bool):
                 continue
             if isinstance(value, (QuerySet, list, tuple)):
                 value = ", ".join(str(item) for item in value)
