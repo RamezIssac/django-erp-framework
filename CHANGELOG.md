@@ -3,6 +3,13 @@ All notable changes to this project are/will be documented in this file.
 
 ## [Unreleased]
 ### Added
+- `ERP_FRAMEWORK_SETTINGS["hidden_reports"]`: report codes (`"<base model name>.<report slug>"`) hidden for every user, superusers included. The report registry applies the list on each read: the report leaves the menu, the MCP report tools and the report permission choices, its URL answers 404, `{% get_report %}` returns `None`, and `{% get_widget %}` and `{% get_html_panel %}` render nothing. `report_registry.get()` raises `ReportHidden` (a `NotRegistered`); `get_all_reports(include_hidden=True)` returns the full list.
+- `ERP_FRAMEWORK_SETTINGS["report_menu_groups"]`: named groups of the reports menu, each a dict of `title` and `reports` (report codes in menu order). Reports no group names keep their base model group, after the named groups. The menu templates read the new `report_groups` context variable (dicts of `slug`, `title`, `reports`, `is_active`).
+- Report group pages on each admin site: `reports/` (URL name `reports`) lists every report group with its reports and their descriptions, `reports/<group slug>/` (URL name `report_group`) lists one group. Both show the reports the user may view, without hidden reports; a group with none answers 404. A named group's slug is `group-<position>` or its optional `slug` key, a base model group's slug is the model name. In the sidebar the "Reports" heading links to `reports/` and a click on a group title opens the group page; the rest of the row expands the group.
+- Report breadcrumbs read Home > Reports > group > report, with "Reports" and the group as links. The group is the report's named group of `report_menu_groups`, else its base model group; the report view passes it to the template as `report_group`.
+- `erp_framework.reporting.menu.report_groups(request, admin_site)` returns the user's report groups. The menu, the group pages and the breadcrumbs read it, and the report permissions are read once per request.
+- A report's `report_description` shows under the title on the report page (`{% block report_description %}` of `erp_framework/report.html`) and as the `title` of its menu link, in the active language.
+- System checks `erp_framework.W002` and `W003`: `hidden_reports` or a group of `report_menu_groups` names a code that matches no registered report.
 - Report filter form widgets: select2 on every foreign key filter (the admin's select2) and one date range picker (daterangepicker) on "From date" that fills both dates, with presets (today, this week, this month, last month, this year). Labels, month and day names follow the active language and both widgets mirror right to left; Arabic translations for the new strings. The assets load on report pages only. `ERP_FRAMEWORK_SETTINGS["report_form_widgets"]` turns each widget off and replaces its `js`, `css`, `options` and the picker's `presets` and `format`; `window.erpReportFormWidgets` and the `erp:report-form-ready` event are the JavaScript hooks; `{% block report_form_widgets %}` and `erp_framework/report_form_widgets.html` are the template override points.
 - `TransactionModel.doc_type_effects = {"<fk field>": PLUS | MINUS | None}`: how a transaction class moves each entity it points to, inherited and merged along the MRO. `erp_framework.doc_types.for_entity(entity, field_name=None)` returns the `DocTypes(plus, minus)` lists for reports; `get_effects(model)` returns one class's merged declaration.
 - System checks: `erp_framework.W001` (transaction FK to an entity with no declared effect), `E004` (declaration is not a dict or names a non-FK), `E005` (effect is not `PLUS`, `MINUS` or `None`), `E006` (one document type with opposite signs for the same entity).
@@ -34,6 +41,10 @@ All notable changes to this project are/will be documented in this file.
 - django-jazzy-tabler as a package requirement. It stays in `install_requires` for 1.9 and is removed in 1.10. A project on that theme installs `django-erp-framework[jazzy-tabler]`.
 
 ### Fixed
+- A report URL of no registered report answers 404; it raised `NotRegistered` and answered 500, and the debug page listed every report code.
+- `report_registry.unregister(report_class, erp_admin_sites_names=None)` removes the report from the given admin sites (default: every site); it raised `AttributeError` on `report_class.namespace`.
+- The sidebar shows the "Reports" heading only to a user with a report (jazzy-tabler and jazzmin integrations).
+- The menu group of the report on screen is marked active; the templates compared the report's model with its options and never matched.
 - Prepopulated sheets: a Save or autosave from a page loaded earlier no longer reverts rows changed elsewhere since (another tab, a server-side update such as a re-pricing). Each editable cell renders its original value (`show_hidden_initial`); a saved row takes only the cells changed on the page, and a cell changed both on the page and in the database is refused with "Changed by someone else after this page was loaded. Open the document again to see the saved value." After an autosave the saved values become the cells' originals and show in cells left as drawn. A full Save locks the document row, as autosave does.
 - `GridAutosaveAdminMixin`: two first-row autosaves creating the same document no longer end in `IntegrityError`; the create runs in a savepoint and the loser continues on the saved document (`header_lookup_fields`).
 - Prepopulated sheets: the page sends one native Save until it is shown again (a double Enter or double click no longer posts twice), and Enter in a header input moves to the next header input, and from the last one to the first cell of the sheet (`enter_as_tab`).
@@ -41,6 +52,7 @@ All notable changes to this project are/will be documented in this file.
 - Documentation: the admin themes page (`topics/theming`) and the JSON API page are in the table of contents.
 
 ### Removed
+- `ReportRegistry.unregister_namespace()` and the `w_other_namespaces` argument of `unregister()`: both read registry shapes that no longer exist and raised.
 - The unused top-level `requirements.txt`. It listed `pytz`, `simplejson`, `dateutils` and `django-compressor`, dropped in 1.7.0.
 - `erp_framework.doc_types.DocType`, `DocTypeRegistry` and `doc_type_registry`. Nothing read the registry, and registering a `DocType` raised. Effects are declared with `doc_type_effects` on the transaction class.
 

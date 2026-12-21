@@ -5,7 +5,8 @@ from typing import Any
 
 from django.apps import apps
 from django.contrib.admin import AdminSite
-from django.http import JsonResponse
+from django.contrib.admin.sites import NotRegistered
+from django.http import Http404, JsonResponse
 from django.shortcuts import render
 from django.template.response import TemplateResponse
 from django.urls import re_path as url, include
@@ -62,6 +63,12 @@ class ERPFrameworkAdminSiteBase(AdminSite):
             #     get_report_list_class,
             #     name="report_list",
             # ),
+            url(r"^reports/$", self.admin_view(self.report_groups_view), name="reports"),
+            url(
+                r"^reports/(?P<group_slug>[\w-]+)/$",
+                self.admin_view(self.report_groups_view),
+                name="report_group",
+            ),
             url(
                 r"^reports/(?P<base_model>[\w-]+)/(?P<report_slug>[\w-]+)/$",
                 self.admin_view(self.get_report_view),
@@ -72,11 +79,32 @@ class ERPFrameworkAdminSiteBase(AdminSite):
         return help_center + settings_update + urlpatterns + urls
 
     def get_report_view(self, request, base_model, report_slug):
+        """Run the report at ``<base_model>/<report_slug>``; an unknown or hidden report answers 404."""
         request.current_app = self.name
         from erp_framework.reporting.registry import report_registry
 
-        klass = report_registry.get(base_model, report_slug, admin_site=self.name)
+        try:
+            klass = report_registry.get(base_model, report_slug, admin_site=self.name)
+        except NotRegistered:
+            raise Http404(f"No report {base_model}/{report_slug}.")
         return klass.as_view()(request)
+
+    def report_groups_view(self, request, group_slug=None):
+        """List the user's report groups with their reports, or the group at ``group_slug`` alone; 404 without it."""
+        from erp_framework.reporting.menu import report_groups
+
+        request.current_app = self.name
+        groups = report_groups(request, self.name)
+        group = next((group for group in groups if group["slug"] == group_slug), None)
+        if group_slug and not group:
+            raise Http404(f"No report group {group_slug}.")
+        context = {
+            **self.each_context(request),
+            "title": group["title"] if group else _("Reports"),
+            "groups": [group] if group else groups,
+            "report_group": group,
+        }
+        return TemplateResponse(request, "erp_framework/report_groups.html", context)
 
     def service_worker_view(self, request):
         return render(

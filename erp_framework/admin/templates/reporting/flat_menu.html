@@ -4,28 +4,31 @@
     {% for report in reports %}
         {% is_active_report report as is_active %}
         <li class="nav-item">
-            <a class="nav-link {% if is_active %}active{% endif %}" href="{% get_report_url report %}">
+            <a class="nav-link {% if is_active %}active{% endif %}" href="{% get_report_url report %}"
+               {% if report.report_description %}title="{{ report.report_description }}"{% endif %}>
                 {{ report.get_report_title }}
             </a>
         </li>
     {% endfor %}
 {% else %}
 
-    {% for base_model, reports in base_models_reports_tuple %}
-        <li class="nav-item has-treeview {% if CURRENT_REPORT and CURRENT_REPORT.base_model == base_model %}menu-open{% endif %}">
-            <a class="nav-link {% if CURRENT_REPORT and CURRENT_REPORT.base_model == base_model %}active{% endif %}"
-               href="#">
+    {% for group in report_groups %}
+        <li class="nav-item has-treeview {% if group.is_active %}menu-open{% endif %}">
+            <a class="nav-link {% if group.is_active %}active{% endif %}"
+               href="{% url 'admin:report_group' group.slug %}">
                 <p>
-                    {{ base_model.verbose_name|capfirst }}
+                    {# The link expands the group; a click on its title also opens the group page. #}
+                    <span onclick="window.location.href = this.closest('a').href">{{ group.title }}</span>
                     <i class="nav-arrow fas fa-chevron-right" aria-hidden="true"></i>
                 </p>
             </a>
             <ul class="nav nav-treeview">
-                {% for report in reports %}
+                {% for report in group.reports %}
                     {% is_active_report report as is_active %}
                     <li class="nav-item">
                         <a class="nav-link {% if is_active %}active{% endif %}"
-                           href="{% get_report_url report %}">
+                           href="{% get_report_url report %}"
+                           {% if report.report_description %}title="{{ report.report_description }}"{% endif %}>
                             <p>{{ report.get_report_title }}</p>
                         </a>
                     </li>
