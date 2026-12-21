@@ -16,9 +16,8 @@ coverage
 pyquery
 # The report JSON response is columnar since 1.5.0; tests rely on
 # ReportGenerator.columns_to_rows() shipped by that release.
-# The MCP report tools need the headless runner, compact output and dynamic report,
-# merged into feature/dynamic_dashboard; pinned to that commit.
-django-slick-reporting @ git+https://github.com/RamezIssac/django-slick-reporting.git@56527ccd37efc46a8d12df6eae687d20decf1cd5
+# The MCP report tools need the headless runner, compact output and dynamic report from develop.
+django-slick-reporting @ git+https://github.com/RamezIssac/django-slick-reporting.git@beb9d7885ff8ad755cc8ef716a3d17fb8609b39f
 # erp_framework.api tests (api_tests).
 django-admin-api-mcp >= 0.1.0
 # The jazzmin integration's sidebar (reporting_tests.test_report_menu); it fills the `sidebar` block of jazzmin 3.

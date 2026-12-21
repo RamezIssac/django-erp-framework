@@ -32,6 +32,7 @@ All notable changes to this project are/will be documented in this file.
 - Requires Django 5.2 or later (`setup.cfg` said `django>=3.2`); supported are the current LTS and the latest release, 5.2 and 6.1.
 - The in-app user guide (`erp_framework.docs`) no longer needs django-jazzy-tabler: it renders `erp_docs/themes/jazzy_tabler.html` (the Tabler look) when `jazzy_tabler` is installed, and the theme-neutral `erp_docs/base.html` otherwise. `erp_docs/base.html` gains the `theme_head`, `branding_logo` and `theme_js` blocks; `erp_docs/index.html`, `erp_docs/page.html` and `erp_docs/whats_new.html` extend the `docs_base_template` context variable.
 - The release notes page of the Sphinx documentation is this changelog.
+- CI tests against django-slick-reporting develop (beb9d78). `run_report` names a time series column by the period's first day (`__total__2026_02_01`), not by its end (`__total__TS20260301`), and reports run fewer queries.
 
 ### Deprecated
 - django-jazzy-tabler as a package requirement. It stays in `install_requires` for 1.9 and is removed in 1.10. A project on that theme installs `django-erp-framework[jazzy-tabler]`.
