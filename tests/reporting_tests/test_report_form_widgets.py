@@ -87,7 +87,19 @@ class ReportFormWidgetsTest(TestCase):
         self.assertEqual(config["select2"]["options"]["dir"], "rtl")
         locale = config["date_range"]["options"]["locale"]
         self.assertEqual((locale["direction"], locale["applyLabel"], locale["monthNames"][0]), ("rtl", "تطبيق", "يناير"))
-        self.assertEqual(config["date_range"]["presets"][2], ["this_month", "هذا الشهر"])
+        self.assertEqual(
+            config["date_range"]["presets"],
+            [
+                ["today", "اليوم"],
+                ["yesterday", "أمس"],
+                ["this_week", "هذا الأسبوع"],
+                ["last_week", "الأسبوع الماضي"],
+                ["last_7_days", "آخر 7 أيام"],
+                ["this_month", "هذا الشهر"],
+                ["last_month", "الشهر الماضي"],
+                ["this_year", "هذا العام"],
+            ],
+        )
         self.assertEqual(config["date_range"]["options"]["opens"], "left")
 
     @widget_settings(select2={"enabled": False})

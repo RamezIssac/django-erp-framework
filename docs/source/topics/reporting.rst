@@ -29,9 +29,12 @@ Filter form widgets
 -------------------
 
 Every report page turns the foreign key filters into select2 boxes (the select2 Django admin ships) and puts one
-date range picker (daterangepicker) on the "From date" input. Picking a range or a preset (today, this week,
-this month, last month, this year) fills both "From date" and "To date". Labels, month and day names follow the
-active language, and both widgets mirror under a right-to-left language such as Arabic.
+date range picker (daterangepicker) on the "From date" input. Picking a range or a preset (today, yesterday,
+this week, last week, last 7 days, this month, last month, this year) fills both "From date" and "To date". A range
+of whole days (00:00:00 to 23:59:59) shows as dates only, and a date-only "To date" reads as the end of that day.
+The weeks start on the calendar's first day (``locale.firstDay``, from Django's ``FIRST_DAY_OF_WEEK``).
+Labels, month and day names follow the active language, and both widgets mirror under a right-to-left language
+such as Arabic.
 The assets load on report pages only, from ``erp_framework/report_form_widgets.html``.
 
 Settings
@@ -56,8 +59,9 @@ Each key you set replaces that key of the default; the keys you leave out keep t
                        "https://cdn.jsdelivr.net/npm/daterangepicker@3.1.0/daterangepicker.min.js"),
                 "css": ("https://cdn.jsdelivr.net/npm/daterangepicker@3.1.0/daterangepicker.css",
                         "erp_framework/css/daterangepicker.css"),
-                "presets": ["today", "this_week", "this_month", "last_month", "this_year"],
-                "format": "YYYY-MM-DD HH:mm:ss",  # moment format written to both inputs
+                "presets": ["today", "yesterday", "this_week", "last_week", "last_7_days",
+                            "this_month", "last_month", "this_year"],
+                "format": "YYYY-MM-DD HH:mm:ss",  # moment format written to both inputs; whole days drop the time
                 "options": {"showWeekNumbers": True},  # passed to $.fn.daterangepicker
             },
         },
@@ -84,8 +88,8 @@ Replace any of its functions, or add a preset, from a script that loads after it
 .. code-block:: javascript
 
     var widgets = window.erpReportFormWidgets;
-    widgets.presets.last_7_days = function () {
-        return [moment().subtract(6, "days").startOf("day"), moment().endOf("day")];
+    widgets.presets.last_30_days = function (firstDay) {  // firstDay: the calendar's first day of the week
+        return [moment().subtract(29, "days").startOf("day"), moment().endOf("day")];
     };
     var initSelect2 = widgets.initSelect2;
     widgets.initSelect2 = function ($selects, config) {
@@ -96,7 +100,8 @@ Replace any of its functions, or add a preset, from a script that loads after it
     });
 
 The functions are ``init(form, config)``, ``initSelect2($selects, config)``,
-``initDateRange($start, $end, config)`` and ``config()``.
+``initDateRange($start, $end, config)``, ``writeRange($start, $end, start, end, format)``, ``showErrors(response, $elem)``
+(the report's fail callback) and ``config()``.
 
 Templates
 ~~~~~~~~~
@@ -112,3 +117,42 @@ Override the include to add a project script after the framework's:
     {% load static %}
     {% block widgets_js %}{{ block.super }}
         <script src="{% static 'project/report_filters.js' %}" defer></script>{% endblock %}
+
+
+.. _report_required_filters:
+
+Required filters
+----------------
+
+A report that only makes sense for one record, such as an account statement, lists the form fields it needs in
+``required_filters``. The page then waits for the Filter button, marks the fields required, and a run without them
+answers 400 with the form errors, shown under each field.
+
+.. code-block:: python
+
+    @register_report_view
+    class ClientAccountStatement(ListReportView):
+        required_filters = ("client_id",)
+
+Document type labels
+--------------------
+
+Report results show the ``type`` column, and the report's ``doc_type_field_name`` column, by label: the verbose name
+of the transaction model whose ``get_doc_type()`` returns the code. Codes with no model take their label from
+``ERP_FRAMEWORK_SETTINGS["doc_type_labels"]``, which also overrides a model's label; ``opening_balance`` reads
+"Opening balance" by default. Unknown codes show as they are. The labels apply after ``filter_results``, which
+still sees the codes.
+
+.. code-block:: python
+
+    ERP_FRAMEWORK_SETTINGS = {"doc_type_labels": {"opening_balance": _("Balance brought forward")}}
+
+Print
+-----
+
+The Print button opens ``erp_framework/print_report.html`` (``ReportView.print_export_class``,
+``erp_framework.reporting.printing.ReportPrint``): the company (the admin site's ``site_header``), the report title,
+the period, the chosen filters, then the rows with a totals row. Empty cells print blank, numbers follow the column's
+``number_format`` (decimal places and thousands separator), dates print in local time without seconds, and the totals
+row sums the columns the screen totals (``total_columns`` and summable computation fields).
+Override ``{% block print_header %}`` to change the header.

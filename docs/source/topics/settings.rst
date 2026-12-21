@@ -83,6 +83,17 @@ picker. See :ref:`report_form_widgets`.
     }
 
 
+``doc_type_labels``
+-------------------
+
+Labels of document type codes in report results, over the transaction models' verbose names. See
+:ref:`reporting`.
+
+.. code-block:: python
+
+    ERP_FRAMEWORK_SETTINGS = {"doc_type_labels": {"opening_balance": _("Balance brought forward")}}
+
+
 Admin theme settings
 ====================
 

@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.urls import get_callable
+from django.utils.translation import gettext_lazy
 
 ERP_FRAMEWORK_SETTINGS = {
     "site_name": "ERP Framework System",
@@ -148,7 +149,16 @@ REPORT_FORM_WIDGETS = {
             "https://cdn.jsdelivr.net/npm/daterangepicker@3.1.0/daterangepicker.css",
             "erp_framework/css/daterangepicker.css",
         ),
-        "presets": ["today", "this_week", "this_month", "last_month", "this_year"],
+        "presets": [
+            "today",
+            "yesterday",
+            "this_week",
+            "last_week",
+            "last_7_days",
+            "this_month",
+            "last_month",
+            "this_year",
+        ],
         "format": "YYYY-MM-DD HH:mm:ss",
         "options": {},
     },
@@ -159,6 +169,12 @@ def get_report_form_widgets():
     """Return the report form widget settings: each widget's project keys over its defaults, read on each call."""
     user = getattr(settings, "ERP_FRAMEWORK_SETTINGS", {}).get("report_form_widgets", {})
     return {name: {**defaults, **user.get(name, {})} for name, defaults in REPORT_FORM_WIDGETS.items()}
+
+
+def get_doc_type_labels():
+    """Return the document type labels of codes with no transaction model, the project's ``doc_type_labels`` over the defaults."""
+    user = getattr(settings, "ERP_FRAMEWORK_SETTINGS", {}).get("doc_type_labels", {})
+    return {"opening_balance": gettext_lazy("Opening balance"), **user}
 
 
 ENTITY_STR_FORMAT = ERP_FRAMEWORK_SETTINGS.get("ENTITY_STR_FORMAT", "{name}")

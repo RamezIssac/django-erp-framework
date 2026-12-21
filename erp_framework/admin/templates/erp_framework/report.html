@@ -34,6 +34,7 @@
                              data-report-url="{{ request.path }}"
                              data-extra-params=""
                              data-form-selector="#reportForm"
+                                {% if form %} data-fail-callback="erpReportFormWidgets.showErrors"{% endif %}
                                 {% if not auto_load %} data-no-auto-load{% endif %}
                              data-display-chart-selector="True">
                             <div data-report-chart>
