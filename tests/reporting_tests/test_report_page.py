@@ -7,18 +7,20 @@ from zoneinfo import ZoneInfo
 
 from django import forms
 from django.contrib.auth import get_user_model
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import translation
 from django.utils.translation import gettext
 from pyquery import PyQuery as pq
+
+from slick_reporting.views import ReportViewBase, SlickReportingListViewMixin
 
 from erp_framework.doc_types import doc_type_labels
 from erp_framework.reporting.printing import ReportPrint, format_cell, get_totals
 from erp_framework.sites import erp_admin_site
 
 from .models import Client, Product, SimpleSales
-from .reports import ClientDatedStatement, ClientDetailedStatement
+from .reports import ClientDatedStatement, ClientDetailedStatement, ClientTotalBalance
 from .tests import get_rows
 
 STATEMENT = ("client", "clientdatedstatement")
@@ -118,6 +120,7 @@ class ReportPageTest(TestCase):
         self.assertTemplateUsed(response, "erp_framework/print_report.html")
         context = response.context
         self.assertEqual(context["company"], erp_admin_site.site_header)
+        self.assertEqual(context["request"].user, self.user)
         self.assertEqual(context["report_title"], "Client dated statement")
         self.assertEqual(context["period"], "From 2026-12-01 to 2026-12-19")
         self.assertEqual(context["filters"], [("Client", "North Store")])
@@ -157,8 +160,37 @@ class ReportPageTest(TestCase):
         self.assertTrue(actions["export_print"]["new_window"])
 
 
+    def test_results_pass_for_print(self):
+        """Both report kinds pass ``for_print`` to slick's results, False by default."""
+        for view, base in ((ClientDatedStatement(), SlickReportingListViewMixin), (ClientTotalBalance(), ReportViewBase)):
+            with mock.patch.object(base, "get_report_results", return_value={"data": {}}) as results:
+                view.get_report_results()
+                view.get_report_results(for_print=True)
+            self.assertEqual(results.call_args_list, [mock.call(False), mock.call(True)])
+
+
 class PrintCellsTest(SimpleTestCase):
     """The print page's cell formatting, totals and filter list."""
+
+    def test_hidden_columns_stay_off_the_print(self):
+        """A column with ``visible`` False is neither a header nor a cell."""
+        report_data = {
+            "columns": [
+                {"name": "slug", "verbose_name": "Slug", "type": "text"},
+                {"name": "secret", "verbose_name": "Secret", "type": "text", "visible": False},
+            ],
+            "data": {"slug": ["a"], "secret": ["x"]},
+            "metadata": {"date_window": {"label": "All time"}},
+        }
+        response = ReportPrint(RequestFactory().get("/"), report_data, "Title").get_response()
+        page = pq(response.content)
+        self.assertEqual([th.text for th in page("thead th")], ["Slug"])
+        self.assertEqual([td.text for td in page("tbody td")], ["a"])
+
+    @override_settings(SLICK_REPORTING_SETTINGS={"NUMBER_FORMAT": {"decimal_places": 1, "thousands_separator": "'"}})
+    def test_project_number_format(self):
+        """A column without ``number_format`` uses the project's ``NUMBER_FORMAT``."""
+        self.assertEqual(format_cell(Decimal("1234.56"), {"type": "number"}), "1'234.6")
 
     def test_format_cell(self):
         """None prints blank, numbers with the column format, dates without seconds, text as is."""

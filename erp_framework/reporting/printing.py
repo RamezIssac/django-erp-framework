@@ -23,9 +23,9 @@ class ReportPrint(PrintHTMLExport):
 
     template_name = "erp_framework/print_report.html"
 
-    def __init__(self, request, report_data, report_title, view=None, **kwargs):
+    def __init__(self, request, report_data, report_title, view=None):
         """Keep the report ``view``: its form holds the chosen filters."""
-        super().__init__(request, report_data, report_title, **kwargs)
+        super().__init__(request, report_data, report_title)
         self.view = view
 
     def get_response(self):
@@ -56,7 +56,7 @@ class ReportPrint(PrintHTMLExport):
             if isinstance(value, (QuerySet, list, tuple)):
                 value = ", ".join(str(item) for item in value)
             elif isinstance(field, forms.ChoiceField) and not isinstance(field, forms.ModelChoiceField):
-                value = dict(field.choices).get(value, value)
+                value = dict(field.choices).get(value)
             if value:
                 filters.append((form[name].label, value))
         return filters
@@ -69,9 +69,9 @@ def is_number(column):
 
 def format_number(value, column):
     """Format ``value`` with the column's ``number_format``: decimal places and thousands separator."""
-    number_format = {**SLICK_REPORTING_SETTINGS.get("NUMBER_FORMAT", {}), **column.get("number_format", {})}
-    text = f"{value:,.{number_format.get('decimal_places', 2)}f}"
-    return text.replace(",", number_format.get("thousands_separator", ","))
+    number_format = {**SLICK_REPORTING_SETTINGS["NUMBER_FORMAT"], **column.get("number_format", {})}
+    text = f"{value:,.{number_format['decimal_places']}f}"
+    return text.replace(",", number_format["thousands_separator"])
 
 
 def format_cell(value, column):

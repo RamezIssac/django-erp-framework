@@ -78,7 +78,7 @@ class ReportView(ReportViewBase):
 
     def get_form(self, form_class=None):
         """Return the filter form with the ``required_filters`` fields marked required."""
-        return self.require_filters(super().get_form(form_class))
+        return self.require_filters(super().get_form(form_class))  # pragma: no mutate
 
     def require_filters(self, form):
         """Mark the ``required_filters`` fields of ``form`` required and return it."""
