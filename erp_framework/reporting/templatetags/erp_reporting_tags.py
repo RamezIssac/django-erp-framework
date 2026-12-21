@@ -21,8 +21,30 @@ def get_report_url(context, report):
     request = context.get("request", None)
     return report.get_url(request=request)
 
+
+def report_menu_groups(base_models, current_report=None):
+    """Return the menu groups as dicts of ``title``, ``reports`` and ``is_active``: the groups of
+    ``ERP_FRAMEWORK_SETTINGS["report_menu_groups"]``, then one per base model for the reports no group names."""
+    by_code = {report.get_report_code().lower(): report for _, reports in base_models for report in reports}
+    groups = [
+        (group["title"], [by_code[code.lower()] for code in group["reports"] if code.lower() in by_code])
+        for group in app_settings.get_setting("report_menu_groups")
+    ]
+    grouped = {report for _, reports in groups for report in reports}
+    groups += [
+        (capfirst(getattr(meta, "verbose_name", meta)), [report for report in reports if report not in grouped])
+        for meta, reports in base_models
+    ]
+    return [
+        {"title": title, "reports": reports, "is_active": current_report in reports}
+        for title, reports in groups
+        if reports
+    ]
+
+
 @register.simple_tag(takes_context=True)
 def render_reports_menu(context, template_name="reporting/flat_menu.html", flat=False):
+    """Render ``template_name`` with the reports the user may view: ``reports`` when ``flat``, else ``report_groups``."""
     request = context["request"]
     base_models = []
     reports = []
@@ -48,16 +70,18 @@ def render_reports_menu(context, template_name="reporting/flat_menu.html", flat=
             for meta, rpts in report_registry.get_base_models_with_reports(admin_site=current_app)
             if (allowed := [r for r in rpts if app_settings.report_access_function(request, "view", r)])
         ]
+    current_report = context.get("CURRENT_REPORT", None)
     output = render_to_string(
         template_name,
         {
             "reports": reports,
             "is_flat": flat,
             "base_models_reports_tuple": base_models,
+            "report_groups": report_menu_groups(base_models, current_report),
             "is_report": context.get("is_report", False),
             "base_model": context.get("base_model", False),
             "report_slug": context.get("report_slug", False),
-            "CURRENT_REPORT": context.get("CURRENT_REPORT", None),
+            "CURRENT_REPORT": current_report,
         },
         request,
     )
@@ -76,7 +100,8 @@ def is_active_report(
 
 @register.simple_tag(takes_context=True)
 def get_report(context, base_model, report_slug):
-    from erp_framework.reporting.registry import report_registry
+    """Return the registered report, or None when ``ERP_FRAMEWORK_SETTINGS["hidden_reports"]`` hides it."""
+    from erp_framework.reporting.registry import ReportHidden, report_registry
 
     request = context["request"]
     try:
@@ -84,13 +109,17 @@ def get_report(context, base_model, report_slug):
     except AttributeError:
         current_app = app_settings.ERP_FRAMEWORK_SITE_NAME
 
-    return report_registry.get(
-        namespace=base_model, report_slug=report_slug, admin_site=current_app
-    )
+    try:
+        return report_registry.get(namespace=base_model, report_slug=report_slug, admin_site=current_app)
+    except ReportHidden:
+        return None
 
 
 @register.simple_tag
 def get_widget(report, template_name="", **kwargs):
+    """Render the report as a card with a title, a chart and a table; a hidden report (None) renders nothing."""
+    if report is None:
+        return ""
     kwargs["report"] = report
     if not report:
         raise ValueError(
@@ -115,6 +144,9 @@ def get_widget(report, template_name="", **kwargs):
 
 @register.simple_tag
 def get_html_panel(report, template_name="", **kwargs):
+    """Render the report as a panel card; a hidden report (None) renders nothing."""
+    if report is None:
+        return ""
     kwargs["report"] = report
     if not report:
         raise ValueError(

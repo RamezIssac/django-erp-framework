@@ -21,3 +21,5 @@ pyquery
 django-slick-reporting @ git+https://github.com/RamezIssac/django-slick-reporting.git@56527ccd37efc46a8d12df6eae687d20decf1cd5
 # erp_framework.api tests (api_tests).
 django-admin-api-mcp >= 0.1.0
+# The jazzmin integration's sidebar (reporting_tests.test_report_menu); it fills the `sidebar` block of jazzmin 3.
+django-jazzmin >= 3.0, < 4

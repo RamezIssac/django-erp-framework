@@ -117,8 +117,11 @@
                             {% endfor %}
                         {% endif %}
                         {#                                Customisation for jazzmin #}
-                        <li class="nav-header">{% translate "Reports" %}</li>
-                        {% render_reports_menu template_name="reporting/flat_menu.html" %}
+                        {% render_reports_menu template_name="reporting/flat_menu.html" as reports_menu %}
+                        {% if reports_menu.strip %}
+                            <li class="nav-header">{% translate "Reports" %}</li>
+                            {{ reports_menu }}
+                        {% endif %}
                         {#                                End customization #}
                     </ul>
                 </nav>

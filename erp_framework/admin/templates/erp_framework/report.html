@@ -19,6 +19,12 @@
 {% block content %}
     <div class="col-lg-12">
 
+        {% block report_description %}
+            {% if report.report_description %}
+                <p class="report-description text-muted">{{ report.report_description }}</p>
+            {% endif %}
+        {% endblock %}
+
         {% if form %}
             {% include "slick_reporting/report_form.html" %}
             {% block report_form_widgets %}{% include "erp_framework/report_form_widgets.html" %}{% endblock %}

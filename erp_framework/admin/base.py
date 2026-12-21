@@ -5,7 +5,8 @@ from typing import Any
 
 from django.apps import apps
 from django.contrib.admin import AdminSite
-from django.http import JsonResponse
+from django.contrib.admin.sites import NotRegistered
+from django.http import Http404, JsonResponse
 from django.shortcuts import render
 from django.template.response import TemplateResponse
 from django.urls import re_path as url, include
@@ -72,10 +73,14 @@ class ERPFrameworkAdminSiteBase(AdminSite):
         return help_center + settings_update + urlpatterns + urls
 
     def get_report_view(self, request, base_model, report_slug):
+        """Run the report at ``<base_model>/<report_slug>``; an unknown or hidden report answers 404."""
         request.current_app = self.name
         from erp_framework.reporting.registry import report_registry
 
-        klass = report_registry.get(base_model, report_slug, admin_site=self.name)
+        try:
+            klass = report_registry.get(base_model, report_slug, admin_site=self.name)
+        except NotRegistered:
+            raise Http404(f"No report {base_model}/{report_slug}.")
         return klass.as_view()(request)
 
     def service_worker_view(self, request):

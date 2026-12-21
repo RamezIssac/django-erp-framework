@@ -1,6 +1,6 @@
 {% load erp_reporting_tags i18n %}
 
-
+{% if reports or report_groups %}
 <li class="nav-item">
     <a class="nav-link">
                             <span class="nav-link-icon d-md-none d-lg-inline-block">
@@ -13,21 +13,23 @@
 
 
 </li>
+{% endif %}
 
 {% if is_flat %}
     {% for report in reports %}
         {% is_active_report report as is_active %}
         <li class="nav-item">
-            <a class="nav-link {% if is_active %}active{% endif %}" href="{% get_report_url report %}">
+            <a class="nav-link {% if is_active %}active{% endif %}" href="{% get_report_url report %}"
+               {% if report.report_description %}title="{{ report.report_description }}"{% endif %}>
                 {{ report.get_report_title }}
             </a>
         </li>
     {% endfor %}
 {% else %}
 
-    {% for base_model, reports in base_models_reports_tuple %}
-        <li class="nav-item dropdown {% if CURRENT_REPORT and CURRENT_REPORT.base_model == base_model %}active{% endif %}">
-            <a class="nav-link dropdown-toggle {% if CURRENT_REPORT and CURRENT_REPORT.base_model == base_model %}show{% endif %}"
+    {% for group in report_groups %}
+        <li class="nav-item dropdown {% if group.is_active %}active{% endif %}">
+            <a class="nav-link dropdown-toggle {% if group.is_active %}show{% endif %}"
                href="#" data-bs-toggle="dropdown" data-bs-auto-close="false" role="button" aria-expanded="true">
 
             <span class="nav-link-icon d-md-none d-lg-inline-block"><!-- Download SVG icon from http://tabler.io/icons/icon/ -->
@@ -35,16 +37,17 @@
             </span>
 
             <span class="nav-link-title">
-                    {{ base_model.verbose_name|capfirst }} </span>
+                    {{ group.title }} </span>
 {#                    <i class="nav-arrow fas fa-chevron-right" aria-hidden="true"></i>#}
 
             </a>
             <div class="dropdown-menu">
-                {% for report in reports %}
+                {% for report in group.reports %}
                     {% is_active_report report as is_active %}
 {#                    <li class="nav-item">#}
                         <a class="dropdown-item {% if is_active %}active{% endif %}"
-                           href="{% get_report_url report %}">
+                           href="{% get_report_url report %}"
+                           {% if report.report_description %}title="{{ report.report_description }}"{% endif %}>
                             <p>{{ report.get_report_title }}</p>
                         </a>
 {#                    </li>#}

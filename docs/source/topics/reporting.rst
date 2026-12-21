@@ -23,6 +23,90 @@ By registering this report, the dashboard have now a new menu item "reports", wi
 
 
 
+.. _report_menu:
+
+The reports menu
+----------------
+
+The sidebar lists the reports the user may view, under a "Reports" heading. A user with no report sees no heading.
+A report's code reads ``<base model name>.<report slug>``, the two parts of its URL
+(``/reports/client/balances/`` is ``client.balances``). The two settings below name reports by code, in any letter case.
+
+Report description
+~~~~~~~~~~~~~~~~~~
+
+Set ``report_description`` on the report class. The report page shows it under the title, the menu shows it when the
+pointer rests on the report's link, and the MCP report tools return it. Mark it with ``gettext_lazy`` and it follows
+the active language.
+
+.. code-block:: python
+
+    from django.utils.translation import gettext_lazy as _
+
+
+    @register_report_view
+    class ClientBalances(ReportView):
+        report_title = _("Client balances")
+        report_description = _("What each client owes up to the end date.")
+
+``erp_framework/report.html`` renders it inside ``{% block report_description %}``.
+
+.. _report_menu_groups:
+
+Menu groups
+~~~~~~~~~~~
+
+By default the menu holds one group per base model, titled by the model's verbose name.
+``ERP_FRAMEWORK_SETTINGS["report_menu_groups"]`` puts named groups first, each with its reports in the order listed:
+
+.. code-block:: python
+
+    from django.utils.translation import gettext_lazy as _
+
+    ERP_FRAMEWORK_SETTINGS = {
+        "report_menu_groups": [
+            {"title": _("Who owes what"), "reports": ["client.balances", "client.statement", "supplier.balances"]},
+            {"title": _("What was sold"), "reports": ["product.total-sales", "client.sales-by-product"]},
+        ],
+    }
+
+A report no group names stays in its base model group, after the named groups. A group shows the reports the user
+may view and is left out when none remains.
+
+The menu templates (``jazzy_tabler/report_menu.html``, ``reporting/flat_menu.html``) loop over ``report_groups``:
+one dict per group with ``title``, ``reports`` and ``is_active`` (the group holds the report on screen).
+``base_models_reports_tuple`` still carries the ``(base model options, reports)`` pairs for templates written before
+this setting.
+
+.. _hidden_reports:
+
+Hiding reports
+~~~~~~~~~~~~~~
+
+``ERP_FRAMEWORK_SETTINGS["hidden_reports"]`` hides reports another package registers, for every user, superusers included:
+
+.. code-block:: python
+
+    ERP_FRAMEWORK_SETTINGS = {
+        "hidden_reports": ["product.profitability", "product.monthly-profitability"],
+    }
+
+The report registry applies the list on each read. A hidden report is left out of the menu, the MCP report tools
+and the report permission choices; its URL answers 404; ``{% get_report %}`` returns ``None`` for it, and
+``{% get_widget %}`` and ``{% get_html_panel %}`` then render nothing.
+``report_registry.get()`` raises ``ReportHidden``, a subclass of ``NotRegistered``, and
+``report_registry.get_all_reports(include_hidden=True)`` returns the full list.
+
+To hide a report from some users only, use the report permissions (:doc:`permissions`).
+To drop a report for good, call ``report_registry.unregister(ReportClass)`` from ``AppConfig.ready()``.
+
+System checks
+~~~~~~~~~~~~~
+
+- ``erp_framework.W002``: ``hidden_reports`` names a code that matches no registered report.
+- ``erp_framework.W003``: a group of ``report_menu_groups`` names a code that matches no registered report.
+
+
 .. _report_form_widgets:
 
 Filter form widgets

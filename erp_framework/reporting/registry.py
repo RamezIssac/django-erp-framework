@@ -8,12 +8,14 @@ from django.core.exceptions import ImproperlyConfigured
 from erp_framework.base import app_settings
 
 
+class ReportHidden(NotRegistered):
+    """The report is registered and ``ERP_FRAMEWORK_SETTINGS["hidden_reports"]`` lists its code."""
+
 
 class ReportRegistry(object):
     def __init__(self):
         super(ReportRegistry, self).__init__()
         self._registry = OrderedDict()
-        self._slugs_registry = []
         self._store = OrderedDict()
         self._base_models = []
 
@@ -100,42 +102,34 @@ class ReportRegistry(object):
             self._store.setdefault(admin_site, OrderedDict())
             if report.base_model not in self._base_models:
                 self._base_models.append(report.base_model)
-            self._slugs_registry.append(full_name)
             self._store[admin_site][full_name] = report
 
-    def unregister(self, report_class, w_other_namespaces=True):
-        self._unregister(report_class, report_class.namespace)
-        if w_other_namespaces:
-            other_namespaces = report_class.other_namespaces or []
-            for e in other_namespaces:
-                self._unregister(report_class, e)
-
-    def unregister_namespace(self, namespace):
-        reports = self._registry.pop(namespace, [])
-        for r in reports:
-            slug_id = "%s.%s" % (namespace, r.get_reprot_slug())
-            self._store.pop(slug_id)
-        return reports
-
-    def _unregister(self, report_class, namespace):
-        if type(self._registry[namespace]) is list:
-            if report_class not in self._registry[namespace]:
-                raise NotRegistered("This report is not registered")
-            self._registry[namespace].remove(report_class)
+    def unregister(self, report_class, erp_admin_sites_names=None):
+        """Remove ``report_class`` from the given admin sites (default: every site); raises ``NotRegistered``."""
+        code = report_class.get_report_code()
+        sites = [site for site in erp_admin_sites_names or self._store if code in self._store.get(site, {})]
+        if not sites:
+            raise NotRegistered(f"Report {code} is not registered")
+        namespace = report_class.get_base_model_name()
+        for site in sites:
+            del self._store[site][code]
+            self._registry[site][namespace].remove(report_class)
+            if not self._registry[site][namespace]:
+                del self._registry[site][namespace]
+        remaining = self.get_all_reports(all_sites=True, include_hidden=True)
+        if not any(report.base_model is report_class.base_model for report in remaining):
             self._base_models.remove(report_class.base_model)
 
-    # def get_report_classes_by_namespace(self, namespace):
-    #     if namespace in self._registry:
-    #         return self._registry[namespace]
-    #     return []
-    # else:
-    #     raise NotRegistered(namespace)
+    def visible(self, reports):
+        """Return ``reports`` without those ``ERP_FRAMEWORK_SETTINGS["hidden_reports"]`` lists by code."""
+        hidden = {code.lower() for code in app_settings.get_setting("hidden_reports")}
+        return [report for report in reports if report.get_report_code().lower() not in hidden]
 
-    def get_all_reports(self, admin_site=None, all_sites=False):
+    def get_all_reports(self, admin_site=None, all_sites=False, include_hidden=False):
+        """Return the reports of ``admin_site`` (or of every site), without the hidden ones unless ``include_hidden``."""
         reports = []
         if not admin_site and not all_sites:
             return []
-        # admin_site = admin_site or app_settings.ERP_FRAMEWORK_SITE_NAME
         if all_sites:
             admin_sites = self._registry.keys()
         else:
@@ -145,14 +139,16 @@ class ReportRegistry(object):
             registry = self._registry.get(admin_site, {})
             for namespace in registry:
                 reports += list(registry[namespace])
-        return list(OrderedDict.fromkeys(reports))
+        reports = list(OrderedDict.fromkeys(reports))
+        return reports if include_hidden else self.visible(reports)
 
     def get(self, namespace, report_slug, admin_site=None):
+        """Return the report class; raises ``NotRegistered``, or its subclass ``ReportHidden`` for a hidden report."""
         admin_site = admin_site or app_settings.ERP_FRAMEWORK_SITE_NAME
 
         slug_id = "%s.%s" % (namespace, report_slug)
         try:
-            return self._store[admin_site][slug_id.lower()]
+            report = self._store[admin_site][slug_id.lower()]
         except KeyError:
             raise NotRegistered(
                 "Report %s.%s is not found, Did you register it? If yes, then maybe it's has different namespace ? Options are: %s"
@@ -162,16 +158,20 @@ class ReportRegistry(object):
                     ",".join(self._store.get(admin_site, {}).keys()),
                 )
             )
+        if not self.visible([report]):
+            raise ReportHidden(f"Report {slug_id} is hidden by ERP_FRAMEWORK_SETTINGS['hidden_reports']")
+        return report
 
     def get_base_models(self):
         return self._base_models
 
     def get_base_models_with_reports(self, admin_site):
+        """Return ``(base model options, reports)`` per base model of ``admin_site``, without the hidden reports."""
         output = []
         registry = self._registry.get(admin_site, {})
         for k, v in registry.items():
             bm = v[0].base_model if v else None
-            output.append((bm._meta if bm else k, v))
+            output.append((bm._meta if bm else k, self.visible(v)))
         return output
 
 
