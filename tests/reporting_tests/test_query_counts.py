@@ -26,9 +26,9 @@ class QueryCountTest(BaseTestData, TestCase):
     def test_reports(self):
         """Each report type, as ajax results and as the report page."""
         for base_model, slug, num, data, extra in (
-            ("client", "balances", 9, None, AJAX),  # group by
-            ("client", "clientsalesmonthlyseries", 64, YEAR_2020, AJAX),  # time series
-            ("product", "productclientsalesmatrix", 7, None, AJAX),  # crosstab
+            ("client", "balances", 6, None, AJAX),  # group by
+            ("client", "clientsalesmonthlyseries", 63, YEAR_2020, AJAX),  # time series
+            ("product", "productclientsalesmatrix", 4, None, AJAX),  # crosstab
             ("client", "clientdetailedstatement", 3, None, AJAX),  # list
             ("client", "balances", 6, None, {}),  # report page
         ):
