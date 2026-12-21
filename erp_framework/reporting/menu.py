@@ -7,15 +7,12 @@ from erp_framework.reporting.registry import report_registry
 
 
 def permitted_base_models(request, admin_site):
-    """Return ``(base model options, reports)`` of the reports the user may view; kept on the request per site."""
-    cache = request.__dict__.setdefault("_erp_permitted_base_models", {})
-    if admin_site not in cache:
-        cache[admin_site] = [
-            (meta, allowed)
-            for meta, reports in report_registry.get_base_models_with_reports(admin_site=admin_site)
-            if (allowed := [r for r in reports if app_settings.report_access_function(request, "view", r)])
-        ]
-    return cache[admin_site]
+    """Return the ``(base model options, reports)`` pairs of the reports the user may view on ``admin_site``."""
+    return [
+        (meta, allowed)
+        for meta, reports in report_registry.get_base_models_with_reports(admin_site=admin_site)
+        if (allowed := [r for r in reports if app_settings.report_access_function(request, "view", r)])
+    ]
 
 
 def report_groups(request, admin_site):

@@ -18,7 +18,6 @@ from pyquery import PyQuery as pq
 
 from erp_framework.admin.base import ERPFrameworkAdminSiteBase
 from erp_framework.reporting.admin import _allowed_report_choices_for_user
-from erp_framework.base import app_settings
 from erp_framework.reporting.menu import report_groups
 from erp_framework.reporting.registry import ReportRegistry, report_registry
 
@@ -466,18 +465,6 @@ class ReportMenuGroupsTest(ReportMenuTestCase):
                 [{"slug": "misc", "title": "Misc", "reports": [ClientTotalBalance]}],
             )
 
-    def test_permissions_are_read_once_per_request(self):
-        """The menu, the breadcrumb and a group page share one permission pass per request and admin site."""
-        request = self.request(self.limited_user)
-        with mock.patch.object(app_settings, "report_access_function", return_value=True) as access:
-            first = report_groups(request, "erp_framework")
-            calls = access.call_count
-            self.assertEqual(report_groups(request, "erp_framework"), first)
-            self.assertEqual(access.call_count, calls)
-            report_groups(self.request(self.limited_user), "erp_framework")
-            self.assertEqual(access.call_count, 2 * calls)
-        self.assertEqual(calls, len(report_registry.get_all_reports("erp_framework")))
-
 
 class ReportGroupPagesTest(ReportMenuTestCase):
     """The reports page, the group pages, the report breadcrumbs and the sidebar links to them."""
@@ -625,6 +612,33 @@ class ReportGroupPagesTest(ReportMenuTestCase):
             page = self.page(report_url("product.productsalesmonthlyseries"))
         self.assertEqual(self.breadcrumbs(page)[2], ("Product", "/admin/reports/product/"))
         self.assertEqual(self.breadcrumbs(self.page(report_url("client.balances")))[2], ("Client", "/admin/reports/client/"))
+
+    def portal_report_context(self, current_app=None):
+        """Return the context of ``PortalOnlyBalances``, registered on the ``portal`` site alone, for a request
+        on ``current_app`` (default: a request without the attribute)."""
+        report_registry.register(PortalOnlyBalances, ["portal"])
+        self.addCleanup(report_registry.unregister, PortalOnlyBalances)
+        request = self.request()
+        if current_app:
+            request.current_app = current_app
+        else:
+            del request.current_app
+        return PortalOnlyBalances.as_view()(request).context_data
+
+    def test_report_group_comes_from_the_admin_site_of_the_request(self):
+        """The report view reads the groups of ``request.current_app``."""
+        group = self.portal_report_context(current_app="portal")["report_group"]
+        self.assertEqual(group, {"slug": "client", "title": "Client", "reports": [PortalOnlyBalances]})
+
+    def test_report_group_falls_back_to_the_admin_site_of_the_view(self):
+        """A request with no ``current_app`` reads the groups of the view's ``admin_site_name``."""
+        with mock.patch.object(PortalOnlyBalances, "admin_site_name", "portal"):
+            group = self.portal_report_context()["report_group"]
+        self.assertEqual(group["reports"], [PortalOnlyBalances])
+
+    def test_report_outside_the_groups_of_the_site_has_no_group(self):
+        """A report the site's groups leave out gets ``report_group`` ``None``."""
+        self.assertIsNone(self.portal_report_context(current_app="erp_framework")["report_group"])
 
     def test_report_in_two_groups_takes_the_first(self):
         """A report two groups name gets the first of them in its breadcrumb."""
