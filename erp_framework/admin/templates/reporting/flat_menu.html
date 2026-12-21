@@ -15,9 +15,10 @@
     {% for group in report_groups %}
         <li class="nav-item has-treeview {% if group.is_active %}menu-open{% endif %}">
             <a class="nav-link {% if group.is_active %}active{% endif %}"
-               href="#">
+               href="{% url 'admin:report_group' group.slug %}">
                 <p>
-                    {{ group.title }}
+                    {# The link expands the group; a click on its title also opens the group page. #}
+                    <span onclick="window.location.href = this.closest('a').href">{{ group.title }}</span>
                     <i class="nav-arrow fas fa-chevron-right" aria-hidden="true"></i>
                 </p>
             </a>

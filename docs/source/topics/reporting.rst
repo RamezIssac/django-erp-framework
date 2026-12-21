@@ -74,9 +74,40 @@ A report no group names stays in its base model group, after the named groups. A
 may view and is left out when none remains.
 
 The menu templates (``jazzy_tabler/report_menu.html``, ``reporting/flat_menu.html``) loop over ``report_groups``:
-one dict per group with ``title``, ``reports`` and ``is_active`` (the group holds the report on screen).
+one dict per group with ``slug``, ``title``, ``reports`` and ``is_active`` (the group holds the report or is the
+group page on screen).
 ``base_models_reports_tuple`` still carries the ``(base model options, reports)`` pairs for templates written before
 this setting.
+
+.. _report_group_pages:
+
+Group pages and breadcrumbs
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Each admin site serves two pages built from the same groups, for the reports the user may view:
+
+- ``reports/`` (URL name ``reports``) lists every group with its reports and their descriptions.
+- ``reports/<group slug>/`` (URL name ``report_group``) lists one group. It answers 404 for a slug of no group and
+  for a group the user has no report in.
+
+In the sidebar the "Reports" heading links to the first page. A click on a group title opens the group page; the
+rest of the group row expands the group in place.
+
+A report page's breadcrumb reads Home > Reports > group > report, with "Reports" and the group as links. The group is
+the first group of the menu that holds the report: a named group, else its base model group. The report view passes
+it to the template as ``report_group``.
+
+A base model group's slug is the model name (``client``). A named group's slug is ``group-<position>``, counted from
+1 in the setting, unless the group sets its own:
+
+.. code-block:: python
+
+    {"slug": "receivables", "title": _("Who owes what"), "reports": ["client.balances", "client.statement"]}
+
+Note: give each group its own ``slug``, different from every base model name, because a group page serves the first
+group with the slug in its URL.
+
+``erp_framework.reporting.menu.report_groups(request, admin_site)`` returns the groups for other views.
 
 .. _hidden_reports:
 

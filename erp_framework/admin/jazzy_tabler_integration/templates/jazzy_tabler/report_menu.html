@@ -2,7 +2,7 @@
 
 {% if reports or report_groups %}
 <li class="nav-item">
-    <a class="nav-link">
+    <a class="nav-link" href="{% url 'admin:reports' %}">
                             <span class="nav-link-icon d-md-none d-lg-inline-block">
                                 <i class="fas fa-chart-area"></i>
                             </span>
@@ -30,18 +30,19 @@
     {% for group in report_groups %}
         <li class="nav-item dropdown {% if group.is_active %}active{% endif %}">
             <a class="nav-link dropdown-toggle {% if group.is_active %}show{% endif %}"
-               href="#" data-bs-toggle="dropdown" data-bs-auto-close="false" role="button" aria-expanded="true">
+               href="{% url 'admin:report_group' group.slug %}" data-bs-toggle="dropdown" data-bs-auto-close="false" role="button" aria-expanded="true">
 
             <span class="nav-link-icon d-md-none d-lg-inline-block"><!-- Download SVG icon from http://tabler.io/icons/icon/ -->
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-chart-bar"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -6" /><path d="M15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -10" /><path d="M9 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -14" /><path d="M4 20h14" /></svg>
             </span>
 
-            <span class="nav-link-title">
+            {# The toggle expands the group; a click on its title also opens the group page. #}
+            <span class="nav-link-title" onclick="window.location.href = this.closest('a').href">
                     {{ group.title }} </span>
 {#                    <i class="nav-arrow fas fa-chevron-right" aria-hidden="true"></i>#}
 
             </a>
-            <div class="dropdown-menu">
+            <div class="dropdown-menu {% if group.is_active %}show{% endif %}">
                 {% for report in group.reports %}
                     {% is_active_report report as is_active %}
 {#                    <li class="nav-item">#}

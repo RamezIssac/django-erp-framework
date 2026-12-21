@@ -119,7 +119,7 @@
                         {#                                Customisation for jazzmin #}
                         {% render_reports_menu template_name="reporting/flat_menu.html" as reports_menu %}
                         {% if reports_menu.strip %}
-                            <li class="nav-header">{% translate "Reports" %}</li>
+                            <li class="nav-header"><a href="{% url 'admin:reports' %}">{% translate "Reports" %}</a></li>
                             {{ reports_menu }}
                         {% endif %}
                         {#                                End customization #}

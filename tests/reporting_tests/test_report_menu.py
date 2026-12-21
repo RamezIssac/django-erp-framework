@@ -1,4 +1,4 @@
-"""The report settings ``hidden_reports`` and ``report_menu_groups``, report descriptions and the menu heading."""
+"""The report settings ``hidden_reports`` and ``report_menu_groups``, the group pages, breadcrumbs, descriptions and the menu heading."""
 
 import importlib.util
 import unittest
@@ -18,8 +18,9 @@ from pyquery import PyQuery as pq
 
 from erp_framework.admin.base import ERPFrameworkAdminSiteBase
 from erp_framework.reporting.admin import _allowed_report_choices_for_user
+from erp_framework.base import app_settings
+from erp_framework.reporting.menu import report_groups
 from erp_framework.reporting.registry import ReportRegistry, report_registry
-from erp_framework.reporting.templatetags.erp_reporting_tags import report_menu_groups
 
 from .models import SimpleSales
 from .reports import ClientDetailedStatement, ClientTotalBalance, ProductSalesMonthlySeries, ProductTotalSales
@@ -443,13 +444,218 @@ class ReportMenuGroupsTest(ReportMenuTestCase):
                 self.assertEqual(self.render("{% render_reports_menu %}"), plain)
         self.assertIn("client:9;product:3;", plain)
 
-    def test_report_menu_groups_function(self):
-        """``report_menu_groups`` returns dicts of title, reports and is_active, empty groups left out."""
-        base_models = [("misc", [ClientTotalBalance]), ("empty", [])]
+    def test_report_groups_carry_slug_title_and_reports(self):
+        """``report_groups`` gives a named group its ``slug`` or ``group-<position>``, a fallback group its model name."""
+        named = [{**ACCOUNTS, "slug": "accounts"}, SALES]
+        with erp_settings(report_menu_groups=named):
+            groups = report_groups(self.request(), "erp_framework")
         self.assertEqual(
-            report_menu_groups(base_models, ClientTotalBalance),
-            [{"title": "Misc", "reports": [ClientTotalBalance], "is_active": True}],
+            groups[:2],
+            [
+                {"slug": "accounts", "title": "Who owes what", "reports": [ClientDetailedStatement, ClientTotalBalance]},
+                {"slug": "group-2", "title": "What was sold", "reports": [ProductTotalSales]},
+            ],
         )
+        self.assertEqual([(group["slug"], group["title"]) for group in groups[2:4]], [("client", "Client"), ("product", "Product")])
+
+    def test_report_without_a_base_model_gets_its_namespace_as_group(self):
+        """A group of reports with no base model takes the namespace as slug and, capitalised, as title."""
+        with mock.patch.object(report_registry, "get_base_models_with_reports", return_value=[("misc", [ClientTotalBalance])]):
+            self.assertEqual(
+                report_groups(self.request(), "erp_framework"),
+                [{"slug": "misc", "title": "Misc", "reports": [ClientTotalBalance]}],
+            )
+
+    def test_permissions_are_read_once_per_request(self):
+        """The menu, the breadcrumb and a group page share one permission pass per request and admin site."""
+        request = self.request(self.limited_user)
+        with mock.patch.object(app_settings, "report_access_function", return_value=True) as access:
+            first = report_groups(request, "erp_framework")
+            calls = access.call_count
+            self.assertEqual(report_groups(request, "erp_framework"), first)
+            self.assertEqual(access.call_count, calls)
+            report_groups(self.request(self.limited_user), "erp_framework")
+            self.assertEqual(access.call_count, 2 * calls)
+        self.assertEqual(calls, len(report_registry.get_all_reports("erp_framework")))
+
+
+class ReportGroupPagesTest(ReportMenuTestCase):
+    """The reports page, the group pages, the report breadcrumbs and the sidebar links to them."""
+
+    groups_setting = [{**ACCOUNTS, "slug": "accounts"}, SALES]
+
+    def setUp(self):
+        """Log in the superuser and give one report a description."""
+        self.client.force_login(self.user)
+        patcher = mock.patch.object(ClientTotalBalance, "report_description", "What each client owes.")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def page(self, url, status=200):
+        """Return the page at ``url`` as a PyQuery document after checking its status."""
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status)
+        return pq(response.content)
+
+    def cards(self, page):
+        """Return the group cards of a reports page as ``[(title link href, title, [(report href, title, description)])]``."""
+        return [
+            (
+                pq(card)(".card-title a").attr("href"),
+                pq(card)(".card-title").text(),
+                [
+                    (link.get("href"), pq(link)("strong").text(), pq(link)(".report-description").text())
+                    for link in pq(card)("a.list-group-item")
+                ],
+            )
+            for card in page(".report-group")
+        ]
+
+    def breadcrumbs(self, page):
+        """Return the breadcrumb of a page as ``[(text, href)]``."""
+        return [(pq(item).text(), item.get("href")) for item in page(".breadcrumb .breadcrumb-item")]
+
+    def test_reports_page_lists_every_group(self):
+        """``reports/`` lists the named groups first, each title linking to its page, then the base model groups."""
+        with erp_settings(report_menu_groups=self.groups_setting):
+            page = self.page(reverse("erp_framework:reports"))
+        cards = self.cards(page)
+        self.assertEqual(page(".page-title").text(), "Reports")
+        self.assertEqual(
+            cards[0],
+            (
+                "/admin/reports/accounts/",
+                "Who owes what",
+                [
+                    (report_url("client.clientdetailedstatement"), "Client statement", ""),
+                    (report_url("client.balances"), "Clients Balances", "What each client owes."),
+                ],
+            ),
+        )
+        self.assertEqual(cards[1][:2], ("/admin/reports/group-2/", "What was sold"))
+        self.assertEqual([card[:2] for card in cards[2:4]], [("/admin/reports/client/", "Client"), ("/admin/reports/product/", "Product")])
+        self.assertEqual(self.breadcrumbs(page), [("Home", "/admin/"), ("Reports", None)])
+
+    def test_group_page_lists_its_reports_alone(self):
+        """A group page is titled by the group and lists its reports with their descriptions, no other group."""
+        with erp_settings(report_menu_groups=self.groups_setting):
+            page = self.page(reverse("erp_framework:report_group", args=("accounts",)))
+        self.assertEqual(page(".page-title").text(), "Who owes what")
+        self.assertEqual(
+            self.cards(page),
+            [
+                (
+                    None,
+                    "",
+                    [
+                        (report_url("client.clientdetailedstatement"), "Client statement", ""),
+                        (report_url("client.balances"), "Clients Balances", "What each client owes."),
+                    ],
+                )
+            ],
+        )
+        self.assertEqual(
+            self.breadcrumbs(page), [("Home", "/admin/"), ("Reports", "/admin/reports/"), ("Who owes what", None)]
+        )
+
+    def test_base_model_group_page(self):
+        """Without the setting each base model has its page, at its model name."""
+        page = self.page(reverse("erp_framework:report_group", args=("product",)))
+        self.assertEqual(page(".page-title").text(), "Product")
+        self.assertEqual(
+            [href for href, _, _ in self.cards(page)[0][2]],
+            [report_url(code) for code in ("product.total_sales", "product.productsalesmonthlyseries", "product.productclientsalesmatrix")],
+        )
+
+    def test_group_pages_follow_the_report_permissions(self):
+        """A user with the product permission alone gets the product groups; the accounts page answers 404."""
+        self.grant_view("product")
+        self.client.force_login(self.limited_user)
+        with erp_settings(report_menu_groups=self.groups_setting):
+            cards = self.cards(self.page(reverse("erp_framework:reports")))
+            self.page(reverse("erp_framework:report_group", args=("accounts",)), status=404)
+            self.page(reverse("erp_framework:report_group", args=("group-2",)))
+        self.assertEqual([title for _, title, _ in cards], ["What was sold", "Product"])
+
+    def test_group_pages_leave_out_hidden_reports(self):
+        """A hidden report is on neither page; a group left with no report answers 404."""
+        with erp_settings(report_menu_groups=self.groups_setting, hidden_reports=["client.balances", "product.total_sales"]):
+            reports = self.cards(self.page(reverse("erp_framework:report_group", args=("accounts",))))[0][2]
+            self.page(reverse("erp_framework:report_group", args=("group-2",)), status=404)
+        self.assertEqual([href for href, _, _ in reports], [report_url("client.clientdetailedstatement")])
+
+    def test_unknown_group_answers_404(self):
+        """A slug of no group answers 404."""
+        self.page(reverse("erp_framework:report_group", args=("no-such-group",)), status=404)
+
+    def test_user_without_reports_gets_an_empty_reports_page(self):
+        """A staff user with no report gets the page with one line and no group, in the active language."""
+        self.client.force_login(self.limited_user)
+        page = self.page(reverse("erp_framework:reports"))
+        self.assertEqual(self.cards(page), [])
+        self.assertIn("No reports available.", page("#content, .page-body, body").text())
+        with translation.override("ar"):
+            self.assertIn("لا توجد تقارير متاحة.", self.page(reverse("erp_framework:reports")).text())
+
+    def test_anonymous_user_is_sent_to_the_login(self):
+        """The reports page and the group pages go through ``admin_view``."""
+        self.client.logout()
+        for url in (reverse("erp_framework:reports"), reverse("erp_framework:report_group", args=("client",))):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 302)
+            self.assertIn(reverse("erp_framework:login"), response["Location"])
+
+    def test_report_breadcrumb_links_to_reports_and_its_named_group(self):
+        """Home > Reports > the named group > the report, the first three as links."""
+        with erp_settings(report_menu_groups=self.groups_setting):
+            page = self.page(report_url("client.balances"))
+        self.assertEqual(
+            self.breadcrumbs(page),
+            [
+                ("Home", "/admin/"),
+                ("Reports", "/admin/reports/"),
+                ("Who owes what", "/admin/reports/accounts/"),
+                ("Clients Balances", None),
+            ],
+        )
+
+    def test_report_breadcrumb_falls_back_to_the_base_model_group(self):
+        """A report no group names links to its base model group."""
+        with erp_settings(report_menu_groups=self.groups_setting):
+            page = self.page(report_url("product.productsalesmonthlyseries"))
+        self.assertEqual(self.breadcrumbs(page)[2], ("Product", "/admin/reports/product/"))
+        self.assertEqual(self.breadcrumbs(self.page(report_url("client.balances")))[2], ("Client", "/admin/reports/client/"))
+
+    def test_report_in_two_groups_takes_the_first(self):
+        """A report two groups name gets the first of them in its breadcrumb."""
+        both = [{"title": "Second look", "reports": ["client.balances"]}, *self.groups_setting]
+        with erp_settings(report_menu_groups=both):
+            page = self.page(report_url("client.balances"))
+        self.assertEqual(self.breadcrumbs(page)[2], ("Second look", "/admin/reports/group-1/"))
+
+    def test_sidebar_links_to_the_reports_and_group_pages(self):
+        """The heading links to the reports page and each group toggle to its group page."""
+        with erp_settings(report_menu_groups=self.groups_setting):
+            menu = self.menu()
+            flat_menu = self.menu(template_name="reporting/flat_menu.html")
+        self.assertEqual(menu(".fa-chart-area").closest("a").attr("href"), "/admin/reports/")
+        self.assertEqual(
+            [toggle.get("href") for toggle in menu("a.dropdown-toggle")][:3],
+            ["/admin/reports/accounts/", "/admin/reports/group-2/", "/admin/reports/client/"],
+        )
+        self.assertEqual(
+            [pq(item).children("a").attr("href") for item in flat_menu("li.has-treeview")][:2],
+            ["/admin/reports/accounts/", "/admin/reports/group-2/"],
+        )
+
+    def test_group_page_opens_its_group_in_the_sidebar(self):
+        """On a group page the sidebar shows that group active and expanded, and no other."""
+        with erp_settings(report_menu_groups=self.groups_setting):
+            page = self.page(reverse("erp_framework:report_group", args=("group-2",)))
+        active = [pq(item) for item in page("#jazzy-navigation li.dropdown.active")]
+        self.assertEqual([item(".nav-link-title").text() for item in active], ["What was sold"])
+        self.assertTrue(active[0](".dropdown-menu").has_class("show"))
+        self.assertEqual(len(page("#jazzy-navigation .dropdown-menu.show")), 1)
 
 
 class ReportDescriptionTest(ReportMenuTestCase):

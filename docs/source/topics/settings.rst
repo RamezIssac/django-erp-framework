@@ -105,6 +105,8 @@ Default ``[]``
 
 Named groups of the reports menu, each a dict of ``title`` and ``reports`` (report codes, in menu order).
 A report no group names stays in its base model group. See :ref:`report_menu_groups`.
+The optional ``slug`` names the group's page (``reports/<slug>/``, default ``group-<position>``), see
+:ref:`report_group_pages`.
 
 .. code-block:: python
 

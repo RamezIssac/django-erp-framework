@@ -9,8 +9,10 @@
     <ul class="breadcrumb heading-text">
         <a href="{% url 'admin:index' %}" class="breadcrumb-item">
             <i class="icon-home2 mx-2"></i> {% trans 'Home' %} </a>
-        <a class="breadcrumb-item"> {% trans 'Reports' %}</a>
-        {#        <a class="breadcrumb-item"> {% get_model_verbose_name_plural base_model %} </a>#}
+        <a href="{% url 'admin:reports' %}" class="breadcrumb-item"> {% trans 'Reports' %}</a>
+        {% if report_group %}
+            <a href="{% url 'admin:report_group' report_group.slug %}" class="breadcrumb-item"> {{ report_group.title }}</a>
+        {% endif %}
         <a class="breadcrumb-item"> {{ title }}</a>
     </ul>
 

@@ -1,0 +1,46 @@
+{% extends 'erp_framework/base_site.html' %}
+
+{% load i18n erp_reporting_tags %}
+
+{% block content_title %}{{ title }}{% endblock %}
+
+{% block breadcrumbs %}
+    <ul class="breadcrumb heading-text">
+        <a href="{% url 'admin:index' %}" class="breadcrumb-item">
+            <i class="icon-home2 mx-2"></i> {% trans 'Home' %} </a>
+        {% if report_group %}
+            <a href="{% url 'admin:reports' %}" class="breadcrumb-item"> {% trans 'Reports' %}</a>
+            <a class="breadcrumb-item"> {{ report_group.title }}</a>
+        {% else %}
+            <a class="breadcrumb-item"> {% trans 'Reports' %}</a>
+        {% endif %}
+    </ul>
+{% endblock %}
+
+{% block content %}
+    <div class="col-lg-12">
+        {% for group in groups %}
+            <div class="card mb-3 report-group">
+                {% if not report_group %}
+                    <div class="card-header">
+                        <h3 class="card-title">
+                            <a href="{% url 'admin:report_group' group.slug %}">{{ group.title }}</a>
+                        </h3>
+                    </div>
+                {% endif %}
+                <div class="list-group list-group-flush">
+                    {% for report in group.reports %}
+                        <a class="list-group-item list-group-item-action" href="{% get_report_url report %}">
+                            <strong>{{ report.get_report_title }}</strong>
+                            {% if report.report_description %}
+                                <div class="report-description text-muted">{{ report.report_description }}</div>
+                            {% endif %}
+                        </a>
+                    {% endfor %}
+                </div>
+            </div>
+        {% empty %}
+            <p>{% trans "No reports available." %}</p>
+        {% endfor %}
+    </div>
+{% endblock %}
