@@ -464,3 +464,7 @@ msgstr "الصنف"
 
 msgid "store"
 msgstr "المخزن"
+
+#: admin/templates/erp_framework/report_groups.html
+msgid "No reports available."
+msgstr "لا توجد تقارير متاحة."

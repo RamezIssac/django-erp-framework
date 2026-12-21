@@ -165,9 +165,14 @@ REPORT_FORM_WIDGETS = {
 }
 
 
+def get_setting(name, default=()):
+    """Return ``ERP_FRAMEWORK_SETTINGS[name]`` as the project sets it now, else ``default``; read on each call."""
+    return getattr(settings, "ERP_FRAMEWORK_SETTINGS", {}).get(name, default)
+
+
 def get_report_form_widgets():
     """Return the report form widget settings: each widget's project keys over its defaults, read on each call."""
-    user = getattr(settings, "ERP_FRAMEWORK_SETTINGS", {}).get("report_form_widgets", {})
+    user = get_setting("report_form_widgets", {})
     return {name: {**defaults, **user.get(name, {})} for name, defaults in REPORT_FORM_WIDGETS.items()}
 
 

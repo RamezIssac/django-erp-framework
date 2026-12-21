@@ -14,6 +14,7 @@ from slick_reporting.views import ReportViewBase, SlickReportingListViewMixin
 
 from erp_framework.base import app_settings
 from erp_framework.doc_types import doc_type_labels, for_entity
+from erp_framework.reporting.menu import report_groups
 from erp_framework.reporting.printing import HTMLPrintingClass, ReportPrint
 
 logger = logging.getLogger("erp_framework.reporting")
@@ -69,6 +70,8 @@ class ReportView(ReportViewBase):
         context["report_slug"] = self.get_report_slug()
         context["CURRENT_REPORT"] = self.__class__
         context["report"] = self
+        groups = report_groups(self.request, getattr(self.request, "current_app", self.admin_site_name))
+        context["report_group"] = next((group for group in groups if self.__class__ in group["reports"]), None)
 
         context["admin_base_site_template"] = self.get_base_template()
         context["auto_load"] = self.auto_load and not self.required_filters
