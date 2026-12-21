@@ -17,7 +17,6 @@ class ReportRegistry(object):
         super(ReportRegistry, self).__init__()
         self._registry = OrderedDict()
         self._store = OrderedDict()
-        self._base_models = []
 
     def register(self, func=None, erp_admin_sites_names=None):
         """
@@ -100,8 +99,6 @@ class ReportRegistry(object):
             self._registry[admin_site].setdefault(base_model, [])
             self._registry[admin_site][base_model].append(report)
             self._store.setdefault(admin_site, OrderedDict())
-            if report.base_model not in self._base_models:
-                self._base_models.append(report.base_model)
             self._store[admin_site][full_name] = report
 
     def unregister(self, report_class, erp_admin_sites_names=None):
@@ -116,9 +113,6 @@ class ReportRegistry(object):
             self._registry[site][namespace].remove(report_class)
             if not self._registry[site][namespace]:
                 del self._registry[site][namespace]
-        remaining = self.get_all_reports(all_sites=True, include_hidden=True)
-        if not any(report.base_model is report_class.base_model for report in remaining):
-            self._base_models.remove(report_class.base_model)
 
     def visible(self, reports):
         """Return ``reports`` without those ``ERP_FRAMEWORK_SETTINGS["hidden_reports"]`` lists by code."""
@@ -163,7 +157,8 @@ class ReportRegistry(object):
         return report
 
     def get_base_models(self):
-        return self._base_models
+        """Return the base models of the reports of every site, without those of hidden reports only."""
+        return list(OrderedDict.fromkeys(report.base_model for report in self.get_all_reports(all_sites=True)))
 
     def get_base_models_with_reports(self, admin_site):
         """Return ``(base model options, reports)`` per base model of ``admin_site``, without the hidden reports."""

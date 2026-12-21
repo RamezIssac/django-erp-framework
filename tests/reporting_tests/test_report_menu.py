@@ -232,8 +232,8 @@ class ReportSettingsCheckTest(TestCase):
             )
 
 
-class UnregisterTest(TestCase):
-    """``ReportRegistry.unregister`` removes a report from its sites."""
+class RegistryTest(TestCase):
+    """``ReportRegistry.unregister`` and ``get_base_models`` on a registry of its own."""
 
     def setUp(self):
         """A registry of its own with two client reports and one product report on two sites."""
@@ -266,6 +266,14 @@ class UnregisterTest(TestCase):
         self.assertEqual(self.registry.get_base_models(), [ClientTotalBalance.base_model])
         groups = self.registry.get_base_models_with_reports("erp_framework")
         self.assertEqual([meta.model_name for meta, _ in groups], ["client"])
+
+    def test_base_models_leave_out_a_model_with_hidden_reports_only(self):
+        """``get_base_models`` lists each base model once and drops one whose reports are all hidden."""
+        self.assertEqual(
+            self.registry.get_base_models(), [ClientTotalBalance.base_model, ProductTotalSales.base_model]
+        )
+        with erp_settings(hidden_reports=["product.total_sales"]):
+            self.assertEqual(self.registry.get_base_models(), [ClientTotalBalance.base_model])
 
     def test_unregister_twice_raises(self):
         """A report that is not registered raises ``NotRegistered`` naming its code."""
