@@ -114,8 +114,9 @@ class ReportPageTest(TestCase):
         self.assertEqual(page("[data-report-widget]").attr("data-fail-callback"), "erpReportFormWidgets.showErrors")
 
     def test_print_header_rows_and_totals(self):
-        """The print page carries the company, title, period, chosen filters and formatted rows."""
-        response = self.get_report(client_id=self.north.pk, _export="print", **DECEMBER)
+        """The print page carries the company, title, period, chosen filters, formatted rows and the totals."""
+        with mock.patch.object(ClientDatedStatement, "total_columns", ["quantity", "value"]):
+            response = self.get_report(client_id=self.north.pk, _export="print", **DECEMBER)
         self.assertTemplateUsed(response, "erp_framework/print_report.html")
         context = response.context
         self.assertEqual(context["company"], erp_admin_site.site_header)
@@ -129,23 +130,19 @@ class ReportPageTest(TestCase):
         )
         first = [cell for cell, _number in context["rows"][0]]
         self.assertEqual(first, ["1", "2026-12-01 10:00", "North Store", "10.00", "1,234.50", "12,345.00"])
-        self.assertEqual(pq(response.content)("tbody td.num").eq(0).text(), "10.00")
-
-    def test_print_totals(self):
-        """The totals row sums the summable columns, under a "Total" label in the first cell."""
-        response = self.get_report(("client", "balances"), _export="print", **DECEMBER)
-        self.assertEqual(response.context["totals"], ["", "", "12,552.00", "12,552.00"])
-        self.assertEqual(pq(response.content)("tfoot td").eq(0).text(), "Total")
+        self.assertEqual(context["totals"], ["", "", "", "12.00", "", "12,545.00"])
+        page = pq(response.content)
+        self.assertEqual(page("tfoot td").eq(0).text(), "Total")
+        self.assertEqual(page("tbody td.num").eq(0).text(), "10.00")
 
     def test_print_in_arabic(self):
         """The print page's direction, period and totals label are Arabic; no filter chosen lists none."""
-        with translation.override("ar"):
+        with translation.override("ar"), mock.patch.object(ClientDatedStatement, "total_columns", ["value"]):
             page = pq(self.get_report(_export="print", **DECEMBER).content)
-            totals = pq(self.get_report(("client", "balances"), _export="print", **DECEMBER).content)("tfoot td")
         self.assertEqual(page("html").attr("dir"), "rtl")
         self.assertEqual(page(".period").text(), "من 2026-12-01 إلى 2026-12-19")
         self.assertEqual(page(".filters").length, 0)
-        self.assertEqual([totals.eq(0).text(), totals.eq(2).text()], ["الإجمالي", "12,552.00"])
+        self.assertEqual([page("tfoot td").eq(0).text(), page("tfoot td").eq(5).text()], ["الإجمالي", "12,552.00"])
 
     def test_print_without_totals(self):
         """A report with no summable column prints no totals row."""
