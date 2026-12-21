@@ -33,7 +33,7 @@ class ReportPrint(PrintHTMLExport):
         from erp_framework.sites import erp_admin_site
 
         columns = [col for col in self.report_data["columns"] if col.get("visible", True)]
-        rows = ReportGenerator.columns_to_rows(self.report_data["data"], [col["name"] for col in columns])
+        rows = ReportGenerator.columns_to_rows(self.report_data["data"])
         context = {
             "company": erp_admin_site.site_header,
             "report_title": self.report_title,
