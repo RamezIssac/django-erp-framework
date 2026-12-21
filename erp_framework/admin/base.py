@@ -95,16 +95,13 @@ class ERPFrameworkAdminSiteBase(AdminSite):
 
         request.current_app = self.name
         groups = report_groups(request, self.name)
-        group = None
-        if group_slug is not None:
-            group = next((group for group in groups if group["slug"] == group_slug), None)
-            if group is None:
-                raise Http404(f"No report group {group_slug}.")
-            groups = [group]
+        group = next((group for group in groups if group["slug"] == group_slug), None)
+        if group_slug and not group:
+            raise Http404(f"No report group {group_slug}.")
         context = {
             **self.each_context(request),
             "title": group["title"] if group else _("Reports"),
-            "groups": groups,
+            "groups": [group] if group else groups,
             "report_group": group,
         }
         return TemplateResponse(request, "erp_framework/report_groups.html", context)

@@ -18,6 +18,7 @@ from pyquery import PyQuery as pq
 
 from erp_framework.admin.base import ERPFrameworkAdminSiteBase
 from erp_framework.reporting.admin import _allowed_report_choices_for_user
+from erp_framework.base import app_settings
 from erp_framework.reporting.menu import report_groups
 from erp_framework.reporting.registry import ReportRegistry, report_registry
 
@@ -466,6 +467,20 @@ class ReportMenuGroupsTest(ReportMenuTestCase):
             )
 
 
+    def test_permissions_are_read_once_per_request(self):
+        """The menu, the breadcrumb and a group page share one pass over the ``view`` permission per request and site."""
+        request = self.request(self.limited_user)
+        with mock.patch.object(app_settings, "report_access_function", return_value=True) as access:
+            first = report_groups(request, "erp_framework")
+            calls = access.call_count
+            self.assertEqual(report_groups(request, "erp_framework"), first)
+            self.assertEqual(access.call_count, calls)
+            report_groups(self.request(self.limited_user), "erp_framework")
+            self.assertEqual(access.call_count, 2 * calls)
+        self.assertEqual(calls, len(report_registry.get_all_reports("erp_framework")))
+        access.assert_any_call(request, "view", ClientTotalBalance)
+
+
 class ReportGroupPagesTest(ReportMenuTestCase):
     """The reports page, the group pages, the report breadcrumbs and the sidebar links to them."""
 
@@ -572,8 +587,10 @@ class ReportGroupPagesTest(ReportMenuTestCase):
         self.assertEqual([href for href, _, _ in reports], [report_url("client.clientdetailedstatement")])
 
     def test_unknown_group_answers_404(self):
-        """A slug of no group answers 404."""
+        """A slug of no group answers 404, and the message names the slug."""
         self.page(reverse("erp_framework:report_group", args=("no-such-group",)), status=404)
+        with self.assertRaisesMessage(Http404, "No report group no-such-group."):
+            ERPFrameworkAdminSiteBase(name="erp_framework").report_groups_view(self.request(), "no-such-group")
 
     def test_user_without_reports_gets_an_empty_reports_page(self):
         """A staff user with no report gets the page with one line and no group, in the active language."""
