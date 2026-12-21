@@ -8,6 +8,7 @@ from django.conf import settings
 from django.contrib.admin.sites import NotRegistered
 from django.contrib.auth.models import Permission
 from django.core.checks import run_checks
+from django.http import Http404
 from django.template import RequestContext, Template
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
@@ -15,10 +16,12 @@ from django.utils import translation
 from django.utils.translation import gettext_lazy
 from pyquery import PyQuery as pq
 
+from erp_framework.admin.base import ERPFrameworkAdminSiteBase
 from erp_framework.reporting.admin import _allowed_report_choices_for_user
 from erp_framework.reporting.registry import ReportRegistry, report_registry
 from erp_framework.reporting.templatetags.erp_reporting_tags import report_menu_groups
 
+from .models import SimpleSales
 from .reports import ClientDetailedStatement, ClientTotalBalance, ProductSalesMonthlySeries, ProductTotalSales
 from .tests import BaseTestData
 
@@ -37,6 +40,20 @@ JAZZMIN_APPS = [
 JAZZY_MENU = "jazzy_tabler/report_menu.html"
 ACCOUNTS = {"title": "Who owes what", "reports": ["client.clientdetailedstatement", "client.balances"]}
 SALES = {"title": "What was sold", "reports": ["product.total_sales"]}
+
+
+class PortalOnlyBalances(ClientTotalBalance):
+    """A report the tests register on the ``portal`` admin site alone."""
+
+    report_slug = "portal-only"
+
+
+class NoBaseModelReport(ClientTotalBalance):
+    """A report with no base model: its namespace is its module name."""
+
+    base_model = None
+    report_model = SimpleSales
+    report_slug = "no-base-model"
 
 
 def erp_settings(**values):
@@ -110,6 +127,22 @@ class HiddenReportsTest(ReportMenuTestCase):
         """A URL of no registered report answers 404."""
         self.assertEqual(self.client.get(report_url("client.no-such-report")).status_code, 404)
         self.assertEqual(self.client.get(report_url("no-such-model.balances")).status_code, 404)
+
+    def test_not_found_names_the_report(self):
+        """The 404 of an unknown report carries its base model and slug."""
+        from erp_framework.sites import erp_admin_site
+
+        with self.assertRaisesMessage(Http404, "No report client/no-such-report."):
+            erp_admin_site.get_report_view(self.request(), "client", "no-such-report")
+
+    def test_report_view_reads_the_reports_of_its_own_site(self):
+        """An admin site runs a report registered on it alone; the default site answers 404 for it."""
+        report_registry.register(PortalOnlyBalances, ["portal"])
+        self.addCleanup(report_registry.unregister, PortalOnlyBalances)
+        portal = ERPFrameworkAdminSiteBase(name="portal")
+        with mock.patch.object(PortalOnlyBalances, "as_view", return_value=lambda request: "ran"):
+            self.assertEqual(portal.get_report_view(self.request(), "client", "portal-only"), "ran")
+        self.assertEqual(self.client.get(report_url("client.portal-only")).status_code, 404)
 
     def test_hidden_report_is_left_out_of_the_menu(self):
         """The grouped and the flat menu drop the hidden report and keep the others."""
@@ -274,6 +307,12 @@ class RegistryTest(TestCase):
         )
         with erp_settings(hidden_reports=["product.total_sales"]):
             self.assertEqual(self.registry.get_base_models(), [ClientTotalBalance.base_model])
+
+    def test_report_without_a_base_model_groups_under_its_namespace(self):
+        """A report with no base model is grouped under its module name."""
+        self.registry.register(NoBaseModelReport, ["erp_framework"])
+        groups = self.registry.get_base_models_with_reports("erp_framework")
+        self.assertEqual(groups[-1], ("test_report_menu", [NoBaseModelReport]))
 
     def test_unregister_twice_raises(self):
         """A report that is not registered raises ``NotRegistered`` naming its code."""
