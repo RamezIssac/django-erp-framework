@@ -1,0 +1,58 @@
+{% load i18n %}{% get_current_language as LANGUAGE_CODE %}{% get_current_language_bidi as LANGUAGE_BIDI %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{% if LANGUAGE_BIDI %}rtl{% else %}ltr{% endif %}">
+<head>
+    <meta charset="utf-8">
+    <title>{{ report_title }}</title>
+    <style>
+        body { font-family: sans-serif; font-size: 13px; margin: 1em 2em; }
+        .print-header { text-align: center; margin-bottom: 1em; }
+        .print-header .company { font-size: 1.2em; font-weight: 600; }
+        .print-header h2 { margin: 0.25em 0; }
+        .print-header .filters { margin: 0.5em 0 0; padding: 0; list-style: none; }
+        .print-header .filters li { display: inline-block; margin: 0 0.75em; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #ccc; padding: 4px 8px; text-align: start; }
+        th { background: #f0f0f0; font-weight: 600; }
+        .num { text-align: end; white-space: nowrap; }
+        tfoot td { font-weight: 600; background: #f7f7f7; }
+        .no-print { margin-bottom: 1em; }
+        @media print { .no-print { display: none; } }
+    </style>
+</head>
+<body>
+    {% include "slick_reporting/print_report_controls.html" %}
+
+    {% block print_header %}
+        <header class="print-header">
+            {% if company %}<div class="company">{{ company }}</div>{% endif %}
+            <h2>{{ report_title }}</h2>
+            {% if period %}<div class="period">{{ period }}</div>{% endif %}
+            {% if filters %}
+                <ul class="filters">
+                    {% for label, value in filters %}<li><strong>{{ label }}:</strong> {{ value }}</li>{% endfor %}
+                </ul>
+            {% endif %}
+        </header>
+    {% endblock %}
+
+    <table>
+        <thead>
+            <tr>{% for header, is_number in headers %}<th{% if is_number %} class="num"{% endif %}>{{ header }}</th>{% endfor %}</tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+                <tr>{% for cell, is_number in row %}<td{% if is_number %} class="num"{% endif %}>{{ cell }}</td>{% endfor %}</tr>
+            {% endfor %}
+        </tbody>
+        {% if totals %}
+            <tfoot>
+                <tr>{% for cell in totals %}<td{% if cell %} class="num"{% endif %}>{% if forloop.first and not cell %}{% translate "Total" %}{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>
+            </tfoot>
+        {% endif %}
+    </table>
+
+    {% include "slick_reporting/print_report_footer.html" %}
+
+    <script>window.print();</script>
+</body>
+</html>

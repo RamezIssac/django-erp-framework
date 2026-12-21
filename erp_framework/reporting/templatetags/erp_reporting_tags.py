@@ -151,7 +151,10 @@ def get_erp_settings():
 
 DATE_RANGE_PRESET_LABELS = {
     "today": gettext_lazy("Today"),
+    "yesterday": gettext_lazy("Yesterday"),
     "this_week": gettext_lazy("This week"),
+    "last_week": gettext_lazy("Last week"),
+    "last_7_days": gettext_lazy("Last 7 days"),
     "this_month": gettext_lazy("This month"),
     "last_month": gettext_lazy("Last month"),
     "this_year": gettext_lazy("This year"),

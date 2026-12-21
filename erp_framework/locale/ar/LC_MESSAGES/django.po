@@ -399,6 +399,72 @@ msgstr "إلغاء"
 msgid "Custom range"
 msgstr "فترة مخصصة"
 
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Yesterday"
+msgstr "أمس"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Last week"
+msgstr "الأسبوع الماضي"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Last 7 days"
+msgstr "آخر 7 أيام"
+
+#: base/app_settings.py
+msgid "Opening balance"
+msgstr "رصيد افتتاحي"
+
+#: admin/templates/erp_framework/print_report.html
+msgid "Total"
+msgstr "الإجمالي"
+
+# Report page strings emitted by django-slick-reporting and the report packages.
+msgid "Share"
+msgstr "مشاركة"
+
+msgid "Copied!"
+msgstr "تم النسخ!"
+
+#, python-format
+msgid "From %(start)s to %(end)s"
+msgstr "من %(start)s إلى %(end)s"
+
+#, python-format
+msgid "From %(start)s"
+msgstr "من %(start)s"
+
+#, python-format
+msgid "As of %(end)s"
+msgstr "حتى %(end)s"
+
+msgid "All time"
+msgstr "كل الفترات"
+
+msgid "Debit Value"
+msgstr "مدين"
+
+msgid "Credit Value"
+msgstr "دائن"
+
+msgid "Balance Value"
+msgstr "الرصيد"
+
+msgid "Debit Qty"
+msgstr "كمية واردة"
+
+msgid "Credit Qty"
+msgstr "كمية منصرفة"
+
+msgid "Balance Qty"
+msgstr "رصيد الكمية"
+
+msgid "product"
+msgstr "الصنف"
+
+msgid "store"
+msgstr "المخزن"
+
 #: admin/templates/erp_framework/report_groups.html
 msgid "No reports available."
 msgstr "لا توجد تقارير متاحة."

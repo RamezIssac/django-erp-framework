@@ -44,6 +44,20 @@ def transaction_models(include_proxies=True):
     ]
 
 
+def doc_type_labels():
+    """
+    Return ``{code: label}`` in the active language: each transaction model's verbose name under its
+    ``get_doc_type()``, then ``ERP_FRAMEWORK_SETTINGS["doc_type_labels"]`` over them.
+    """
+    from erp_framework.base import app_settings
+
+    labels = {}
+    for model in transaction_models():
+        labels.setdefault(model.get_doc_type(), model._meta.verbose_name)
+    labels.update(app_settings.get_doc_type_labels())
+    return {code: str(label) for code, label in labels.items()}
+
+
 def entity_foreign_key(model, field_name, entity):
     """Return the FK ``field_name`` of ``model`` when it points to ``entity``, else None."""
     try:

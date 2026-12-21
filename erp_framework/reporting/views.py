@@ -9,12 +9,13 @@ from django.urls import reverse
 from slick_reporting.forms import (
     report_form_factory,
 )
+from slick_reporting.helpers import end_of_day_if_date_only
 from slick_reporting.views import ReportViewBase, SlickReportingListViewMixin
 
 from erp_framework.base import app_settings
-from erp_framework.doc_types import for_entity
+from erp_framework.doc_types import doc_type_labels, for_entity
 from erp_framework.reporting.menu import report_groups
-from erp_framework.reporting.printing import HTMLPrintingClass
+from erp_framework.reporting.printing import HTMLPrintingClass, ReportPrint
 
 logger = logging.getLogger("erp_framework.reporting")
 
@@ -36,6 +37,10 @@ class ReportView(ReportViewBase):
     admin_site_name = "erp_framework"
     template_name = "erp_framework/report.html"
     with_type = True
+    print_export_class = ReportPrint
+
+    # Form fields that must hold a value before the report runs, e.g. ("client_id",) on a statement.
+    required_filters = ()
 
     def __init_subclass__(cls, **kwargs):
         # A report on a movements model belongs to the entity's reports (menu, URL namespace, permission).
@@ -69,8 +74,46 @@ class ReportView(ReportViewBase):
         context["report_group"] = next((group for group in groups if self.__class__ in group["reports"]), None)
 
         context["admin_base_site_template"] = self.get_base_template()
+        context["auto_load"] = self.auto_load and not self.required_filters
+        self.require_filters(context["form"])
 
         return context
+
+    def get_form(self, form_class=None):
+        """Return the filter form with the ``required_filters`` fields marked required."""
+        return self.require_filters(super().get_form(form_class))  # pragma: no mutate
+
+    def require_filters(self, form):
+        """Mark the ``required_filters`` fields of ``form`` required and return it."""
+        for name in self.required_filters:
+            form.fields[name].required = True
+        return form
+
+    def get_form_kwargs(self):
+        """Read a date-only end date as the end of that day."""
+        kwargs = super().get_form_kwargs()
+        data = kwargs.get("data")
+        if data and data.get("end_date"):
+            kwargs["data"] = data.copy()
+            kwargs["data"]["end_date"] = end_of_day_if_date_only(data["end_date"])
+        return kwargs
+
+    def get_report_results(self, for_print=False):
+        """Return the results with the document type columns by label."""
+        return self.label_doc_types(super().get_report_results(for_print))
+
+    def label_doc_types(self, response):
+        """Replace the codes in the ``type`` and ``doc_type_field_name`` columns with their labels."""
+        labels = doc_type_labels()
+        for name in {"type", self.doc_type_field_name} & response["data"].keys():
+            response["data"][name] = [labels.get(code, code) for code in response["data"][name]]
+        return response
+
+    def export_print(self, report_data):
+        """Print through ``print_export_class`` with this view, for the period and the chosen filters."""
+        return self.print_export_class(self.request, report_data, self.get_report_title(), view=self).get_response()
+
+    export_print.__dict__.update(ReportViewBase.export_print.__dict__)
 
     def get_doc_types_q_filters(self) -> tuple[list[Q], list[Q]]:
         """
@@ -213,7 +256,11 @@ class ReportView(ReportViewBase):
 
 
 class ListReportView(SlickReportingListViewMixin, ReportView):
-    pass
+    """A report with one row per record of ``report_model``."""
+
+    def get_report_results(self, for_print=False):
+        """Return the results with the document type columns by label."""
+        return self.label_doc_types(super().get_report_results(for_print))
 
 
 # pragma: no cover
