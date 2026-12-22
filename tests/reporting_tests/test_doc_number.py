@@ -17,7 +17,7 @@ from pyquery import PyQuery
 from erp_framework.sites import erp_admin_site
 
 from .admin import SimpleSalesAdmin
-from .models import Client, Journal, Product, SimpleSales
+from .models import Client, Journal, Order, OrderLine, Product, SimpleSales
 
 ADD = "erp_framework:reporting_tests_simplesales_add"
 
@@ -148,6 +148,38 @@ class DocNumberTests(DocNumberMixin, TestCase):
         field = admin.formfield_for_dbfield(SimpleSales._meta.get_field("slug"), request)
         self.assertEqual(field.initial(), 2)
         self.assertTrue(field.show_hidden_initial)
+
+    def test_add_page_of_a_document_without_a_number(self):
+        url = reverse("erp_framework:reporting_tests_order_add")
+        self.assertEqual(self.client.get(url).status_code, 200)
+        post = {
+            "date_placed_0": "2026-12-22",
+            "date_placed_1": "10:00:00",
+            "client": self.customer.pk,
+            "orderline_set-TOTAL_FORMS": "0",
+            "orderline_set-INITIAL_FORMS": "0",
+            "orderline_set-MIN_NUM_FORMS": "0",
+            "orderline_set-MAX_NUM_FORMS": "1000",
+        }
+        response = self.client.post(url, post)
+        self.assertEqual(response.status_code, 302, getattr(response, "context_data", {}).get("errors"))
+        self.assertEqual(Order.objects.get().client, self.customer)
+
+    def test_grid_autosave_on_a_document_without_a_number(self):
+        prefix = "orderline_set"
+        post = {
+            "date_placed_0": "2026-12-22",
+            "date_placed_1": "10:00:00",
+            "client": self.customer.pk,
+            "_prefix": prefix,
+            "_row": f"{prefix}-0",
+            f"{prefix}-0-product": self.product.pk,
+            f"{prefix}-0-quantity": "3",
+        }
+        response = self.client.post(reverse("erp_framework:reporting_tests_order_grid_autosave"), post)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertNotIn("slug", response.json())
+        self.assertEqual(OrderLine.objects.get().quantity, 3)
 
     def test_grid_autosave_numbers_a_new_sheet_like_the_save(self):
         Journal.objects.create(data="first", lastmod_user=self.user, date=now(), slug="7")

@@ -506,7 +506,8 @@ class GridAutosaveAdminMixin:
     On the add page the parent is created from the posted main form, or is the saved document with the same
     ``header_lookup_fields``; the row is matched to its saved item by parent and entity and saved through
     ``self.save_formset()``, with the admin's save hooks.
-    The response is ``{ok, objectId, slug, changeUrl, created, pk, values}`` or ``{ok: false, errors}`` with HTTP 400.
+    The response is ``{ok, objectId, slug, changeUrl, created, pk, values}`` (``slug`` when the document has one)
+    or ``{ok: false, errors}`` with HTTP 400.
     """
 
     def _grid_autosave_url_name(self):
@@ -669,7 +670,7 @@ class GridAutosaveAdminMixin:
             {
                 "ok": True,
                 "objectId": str(obj.pk),
-                "slug": obj.slug,
+                **({"slug": obj.slug} if hasattr(obj, "slug") else {}),
                 "changeUrl": reverse(
                     f"{self.admin_site.name}:{opts.app_label}_{opts.model_name}_change", args=(obj.pk,)
                 ),
