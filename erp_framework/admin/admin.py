@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from crequest.middleware import CrequestMiddleware
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.admin import helpers
 from django.contrib.admin.exceptions import DisallowedModelAdminToField
 from django.contrib.admin.options import (
@@ -37,7 +37,7 @@ from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_protect
 from reversion.admin import VersionAdmin
 
-from erp_framework.base.helpers import flatten_list
+from erp_framework.base.helpers import flatten_list, lock_serial
 from erp_framework.reporting.printing import HTMLPrintingClass
 from .base import ERPFrameworkAdminSiteBase
 from ..base import app_settings
@@ -390,12 +390,27 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
     get_enhanced_obj_title.admin_order_field = "name"
 
     def save_model(self, request, obj, form, change):
+        """Stamp the owner and the editor. On add, a number left as suggested that another save took gets the next free one."""
         obj.lastmod_user = request.user
         obj.lastmod_date = now()
         if not change:
             obj.owner = request.user
             obj.creation_date = now()
+            if self.enable_next_serial and "slug" in form.fields:
+                lock_serial(self.model)
+                suggested = obj.slug and "slug" not in form.changed_data
+                if suggested and self.model.objects.filter(slug=obj.slug).exists():
+                    obj._replaced_serial, obj.slug = obj.slug, str(self.get_next_serial())
         super(EntityAdmin, self).save_model(request, obj, form, change)
+
+    def response_add(self, request, obj, post_url_continue=None):
+        """Name the new number when the suggested one was taken by another save (see :meth:`save_model`)."""
+        replaced = getattr(obj, "_replaced_serial", None)
+        if replaced:
+            message = _("Number %(taken)s was already taken: this %(name)s got number %(number)s.")
+            params = {"taken": replaced, "name": self.model._meta.verbose_name, "number": obj.slug}
+            self.message_user(request, message % params, messages.WARNING)
+        return super().response_add(request, obj, post_url_continue)
 
     def get_urls(self):
         # Override ModelAdmin
@@ -485,7 +500,10 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
             db_field, request, **kwargs
         )
         if db_field.name == "slug" and self.enable_next_serial:
-            field.initial = self.get_next_serial()
+            # The page suggests the number and save_model checks it again; an API add gets its number at save.
+            if not getattr(request, "is_api", False):  # pragma: no mutate
+                field.initial = self.get_next_serial
+                field.show_hidden_initial = True
         elif db_field.name == "date":
             field.initial = now()
         return app_settings.ERP_ADMIN_DEFAULT_FORMFIELD_FOR_DBFIELD_FUNC(

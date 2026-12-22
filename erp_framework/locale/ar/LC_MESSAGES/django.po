@@ -423,3 +423,8 @@ msgstr "إلغاء"
 #: reporting/templatetags/erp_reporting_tags.py
 msgid "Custom range"
 msgstr "فترة مخصصة"
+
+#: admin/admin.py
+#, python-format
+msgid "Number %(taken)s was already taken: this %(name)s got number %(number)s."
+msgstr "الرقم %(taken)s مستخدم بالفعل: حصل هذا المستند (%(name)s) على الرقم %(number)s."
