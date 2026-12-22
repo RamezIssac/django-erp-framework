@@ -8,11 +8,9 @@ does)::
         report_max_rows = 100
 
 The tools are ``list_reports``, ``describe_report``, ``run_report``, ``list_dynamic_report_models``
-and ``run_dynamic_report``; docs/source/topics/api.rst ("Reports over MCP") describes them. ``run_report``'s
-description carries a catalog of the reports the user may run, and results carry ``help`` lines naming
-the next call when rows are cut or none match (``total_columns`` and ``summary_report`` on a report class
-shape them; see "Row policy and help lines" in the docs). This module requires django-admin-api-mcp
-and django-slick-reporting; erp_framework itself does not.
+and ``run_dynamic_report``; docs/source/topics/api.rst ("Reports over MCP", "Row policy and help lines")
+describes them, the catalog in ``run_report``'s description and the ``help`` lines of a result. This module
+requires django-admin-api-mcp and django-slick-reporting; erp_framework itself does not.
 """
 
 import collections
@@ -176,6 +174,7 @@ class ReportToolsMixin:
         return base_model is None or self.is_model_exposed(base_model)
 
     def is_model_exposed(self, model) -> bool:
+        """The model is registered on the admin site and its admin is exposed."""
         model_admin = self.api_site.admin_site._registry.get(model)
         return model_admin is not None and self.is_exposed(model_admin)
 
@@ -855,18 +854,23 @@ def cut_help(site, result, args, lines) -> list:
     return [shown, *lines]
 
 
-def run_report_help(site, request, report_class, result, params, args) -> list:
+def no_rows_help(result, params, record) -> list:
+    """The next calls when no row matches: a wider date window, then dropping the ``record`` filters in ``params``."""
+    window = result["date_window"]
+    lines = [gettext("No rows match.")]
+    if window["start"] or window["end"]:
+        lines.append(gettext("Widen start_date and end_date in params (now: %(window)s).") % {"window": window["label"]})
+    picked = [name for name in params if name in record]
+    if picked:
+        lines.append(gettext("Or drop the %(names)s filter.") % {"names": ", ".join(picked)})
+    return lines
+
+
+def run_report_help(site, request, report_class, result, *, params, args) -> list:
     """The next calls when none match or rows are cut, from the report's order_by keys, params and
     ``summary_report``."""
     if result["row_count"] == 0:
-        window = result["date_window"]
-        lines = [gettext("No rows match.")]
-        if window["start"] or window["end"]:
-            lines.append(gettext("Widen start_date and end_date in params (now: %(window)s).") % {"window": window["label"]})
-        picked = [name for name in params if name in record_params(site, report_view(request, report_class))]
-        if picked:
-            lines.append(gettext("Or drop the %(names)s filter.") % {"names": ", ".join(picked)})
-        return lines
+        return no_rows_help(result, params, record_params(site, report_view(request, report_class)))
     if not result["truncated"]:
         return []
     code = report_class.get_report_code()
@@ -1036,7 +1040,7 @@ def run_report(site, request, args) -> dict:
     summary_first = report_kind(report_class) == "list" and getattr(report_class, "total_columns", None)
     if result["truncated"] and "max_rows" not in args and summary_first:
         result["rows"] = result["rows"][: site.report_summary_rows]
-    help_lines = run_report_help(site, request, report_class, result, params, args)
+    help_lines = run_report_help(site, request, report_class, result, params=params, args=args)
     return {
         "report": code,
         "title": str(report_class.get_report_title()),
