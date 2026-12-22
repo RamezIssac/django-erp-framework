@@ -155,6 +155,17 @@ class TrimZerosOnBrowserTest(SheetBrowserTestCase):
         self.assertEqual(JournalItem.objects.get(client__name="Client 1").data, "typed here")
 
 
+    def test_original_typed_back_takes_a_value_changed_elsewhere(self):
+        """165.00 typed over 165 posts the original: the cell shows the value saved elsewhere and Save keeps it."""
+        self.open_sheet()
+        JournalItem.objects.filter(client__name="Client 1").update(value=Decimal("170.50"))
+        self.type_into(self.cell("Client 1"), "165.00")
+        self.wait_saved()
+        self.assertEqual(self.cell("Client 1").get_attribute("value"), "170.5")
+        self.selenium.find_element(By.NAME, "_save").click()
+        self.wait_until(lambda d: "/change/" not in d.current_url)
+        self.assertEqual(self.saved_value("Client 1"), Decimal("170.50"))
+
 @override_settings(ROOT_URLCONF="reporting_tests.urls", USE_TZ=False)
 class TrimZerosOffBrowserTest(SheetBrowserTestCase):
     """Option off: the sheet reads as before."""

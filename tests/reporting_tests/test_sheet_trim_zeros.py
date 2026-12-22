@@ -39,6 +39,8 @@ class TrimZerosTest(SimpleTestCase):
             "800": "800",
             "100": "100",
             "0E-7": "0E-7",
+            "1.5E-10": "1.5E-10",
+            "1.50e+3": "1.50e+3",
             "": "",
         }
         for text, expected in cases.items():

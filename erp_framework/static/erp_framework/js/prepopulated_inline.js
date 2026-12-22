@@ -74,9 +74,9 @@
     return isNaN(n) ? 0 : n;
   }
 
-  /** "165.000" reads "165", "4.30" reads "4.3"; text without a decimal point is kept. */
+  /** "165.000" reads "165", "4.30" reads "4.3"; text without a decimal point, or with an exponent, is kept. */
   function trimZeros(text) {
-    if (text.indexOf(".") === -1) return text;
+    if (text.indexOf(".") === -1 || /e/i.test(text)) return text;
     text = text.replace(/0+$/, "").replace(/\.$/, "");
     return text === "-0" ? "0" : text;
   }
@@ -883,7 +883,8 @@
       var value = values[name] === null ? "" : String(values[name]);
       var shown = self.shown(input);
       var asDrawn = !original || input.value === original.value;
-      var asSent = self.config.trimZeros && isNumeric(input) && input.value === sent[sent._row + "-" + name];
+      var posted = String(sent[sent._row + "-" + name]);
+      var asSent = self.config.trimZeros && isNumeric(input) && trimZeros(input.value) === trimZeros(posted);
       if (original) original.value = value;
       value = shown(value);
       if ((asDrawn || asSent) && input.type !== "checkbox" && document.activeElement !== input && input.value !== value) {
