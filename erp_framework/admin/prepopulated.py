@@ -517,7 +517,7 @@ class GridAutosaveAdminMixin:
     * The row goes through a one-form formset and ``self.save_formset()``, so
       validation and the admin's save hooks run exactly as on a full save.
 
-    JSON response: ``{ok, objectId, changeUrl, created, pk, values}`` or
+    JSON response: ``{ok, objectId, slug, changeUrl, created, pk, values}`` or
     ``{ok: false, errors}`` with HTTP 400.
     """
 
@@ -681,6 +681,7 @@ class GridAutosaveAdminMixin:
             {
                 "ok": True,
                 "objectId": str(obj.pk),
+                "slug": obj.slug,
                 "changeUrl": reverse(
                     f"{self.admin_site.name}:{opts.app_label}_{opts.model_name}_change", args=(obj.pk,)
                 ),

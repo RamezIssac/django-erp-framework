@@ -468,3 +468,8 @@ msgstr "المخزن"
 #: admin/templates/erp_framework/report_groups.html
 msgid "No reports available."
 msgstr "لا توجد تقارير متاحة."
+
+#: admin/admin.py
+#, python-format
+msgid "Number %(taken)s was already taken: this %(name)s got number %(number)s."
+msgstr "الرقم %(taken)s مستخدم بالفعل: حصل هذا المستند (%(name)s) على الرقم %(number)s."
