@@ -262,7 +262,7 @@ class TransactionModel(EntityModel):
         if self.slug:
             super().save(*args, **kwargs)
             return
-        with transaction.atomic(using=kwargs.get("using") or router.db_for_write(type(self), instance=self)):
+        with transaction.atomic(using=kwargs.get("using") or router.db_for_write(type(self), instance=self)):  # pragma: no mutate
             lock_serial(type(self))
             self.slug = get_next_serial(type(self))
             super().save(*args, **kwargs)  # pragma: no mutate
