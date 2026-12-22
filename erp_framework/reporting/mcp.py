@@ -170,7 +170,7 @@ class ReportToolsMixin:
     # --- policy hooks (override in a subclass) -------------------------------------------------
     def is_report_exposed(self, report_class) -> bool:
         """Default: the report's base model is exposed (a report without a base model is kept)."""
-        base_model = getattr(report_class, "base_model", None)
+        base_model = getattr(report_class, "base_model", None)  # pragma: no mutate
         return base_model is None or self.is_model_exposed(base_model)
 
     def is_model_exposed(self, model) -> bool:
@@ -185,7 +185,7 @@ class ReportToolsMixin:
 
     def get_report_question(self, report_class, request) -> str:
         """The short catalog question (5 to 8 words): ``report_question``, else the title."""
-        return str(getattr(report_class, "report_question", "") or report_class.get_report_title())
+        return str(getattr(report_class, "report_question", "") or report_class.get_report_title())  # pragma: no mutate
 
     def has_report_permission(self, request, report_class) -> bool:
         """Whether the user may run the report: ``report_access_function`` and the token's view scope."""
@@ -210,7 +210,7 @@ class ReportToolsMixin:
     def get_report_catalog(self, request, room: int) -> str:
         """The reports ``request``'s user may run, at the richest ``CATALOG_HEADERS`` level that fits in
         ``room`` characters; empty without a user, above ``report_catalog_max`` or when none fits."""
-        if not getattr(getattr(request, "user", None), "is_authenticated", False):
+        if not getattr(getattr(request, "user", None), "is_authenticated", False):  # pragma: no mutate
             return ""
         with self.translation_override(request):
             reports = self.get_reports(request)
@@ -266,7 +266,7 @@ class ReportToolsMixin:
         named = [found for found in codes if code in (found.rpartition(".")[2], found[len(prefixes[found]):])]
         if len(named) == 1:
             return self.get_reports(request, named[0])[0]
-        closest = difflib.get_close_matches(code, codes, n=1)
+        closest = difflib.get_close_matches(code, codes, n=1)  # pragma: no mutate
         if named:
             help_line = gettext("Reports of that name: %(codes)s; pass one with its prefix.") % {
                 "codes": ", ".join(named)

@@ -2050,6 +2050,29 @@ class ReportAnswerTests(BaseTestData, TestCase):
             erp_mcp_site.get_dynamic_report_description(request)
         override.assert_called_once_with(erp_mcp_site, request)
 
+    def test_catalog_is_built_in_the_users_language(self):
+        """``get_report_catalog`` reads the reports under the language override of the request."""
+        from erp_framework.api import erp_mcp_site
+
+        request = RequestFactory().post("/mcp/")
+        request.user = self.user
+        with mock.patch.object(
+            type(erp_mcp_site), "translation_override", autospec=True,
+            side_effect=type(erp_mcp_site).translation_override,
+        ) as override:
+            erp_mcp_site.get_report_catalog(request, 4096)
+        override.assert_called_once_with(erp_mcp_site, request)
+
+    def test_catalog_header_names_no_window_when_reports_take_no_dates(self):
+        """With reports that cover all dates the catalog header ends at its legend, without a default window."""
+        from erp_framework.api import erp_mcp_site
+
+        request = RequestFactory().post("/mcp/")
+        request.user = self.user
+        with mock.patch("erp_framework.reporting.mcp.default_dates", return_value="all"):
+            header = erp_mcp_site.get_report_catalog(request, 4096).splitlines()[0]
+        self.assertTrue(header.endswith("balance = includes all before start_date)."), header)
+
     def test_database_totals_survive_the_run_checks(self):
         from slick_reporting.generator import ListViewReportGenerator
 

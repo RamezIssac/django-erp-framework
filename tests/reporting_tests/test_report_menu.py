@@ -703,6 +703,14 @@ class ReportOutsideTheSiteTest(ReportMenuTestCase):
         self.assertEqual(links[:3], ["/", "/reports/", "/reports/client/"])
         self.assertTrue(page("a.nav-link[href='/reports/']"))
 
+    def test_setup_hands_on_the_url_arguments_and_keeps_a_current_app(self):
+        """``setup`` passes the URL arguments to Django's view and leaves a ``current_app`` the request has."""
+        request = RequestFactory().get("/shop/main/balances/")
+        request.current_app = "admin"
+        view = ClientTotalBalance()
+        view.setup(request, "main", branch="north")
+        self.assertEqual((view.args, view.kwargs, request.current_app), (("main",), {"branch": "north"}, "admin"))
+
 
 class ReportDescriptionTest(ReportMenuTestCase):
     """E17: a report's ``report_description`` shows under the page title and on menu hover."""
