@@ -169,6 +169,16 @@ class ReportTest(BaseTestData, TestCase):
         self.assertEqual(len(page_titles), 1)
         self.assertEqual(page_titles.text(), "Clients Balances")
 
+    def test_report_page_shows_title_once(self):
+        self.client.login(username="super", password="secret")
+        response = self.client.get(
+            reverse("erp_framework:report", args=("client", "balances"))
+        )
+        self.assertEqual(response.status_code, 200)
+        page_titles = pq(response.content)("h2.page-title")
+        self.assertEqual(len(page_titles), 1)
+        self.assertEqual(page_titles.text(), "Clients Balances")
+
     def test_product_total_sales(self):
         self.client.login(username="super", password="secret")
         response = self.client.get(
