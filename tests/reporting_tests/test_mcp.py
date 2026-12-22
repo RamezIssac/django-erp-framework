@@ -2098,3 +2098,189 @@ class ReportAnswerTests(BaseTestData, TestCase):
             corrected_spec_help(erp_mcp_site, request, {"report_model": "nope.thing"}, ["columns"]),
             ["list_dynamic_report_models gives the fields of each kind of record."],
         )
+
+
+@unittest.skipUnless(HAS_ADMIN_API, "needs django-admin-api-mcp")
+@override_settings(ROOT_URLCONF="reporting_tests.urls", USE_TZ=False)
+class ReportToolsEdgeTests(BaseTestData, TestCase):
+    """Edges of the report tools: fixed wording, fallbacks and the arguments handed on."""
+
+    call = ReportToolsTests.call
+
+    def request(self):
+        """A request of the test user."""
+        request = RequestFactory().post("/mcp/")
+        request.user = self.user
+        return request
+
+    def test_tool_and_argument_descriptions_read_as_written(self):
+        """The inline descriptions of the report tools and their arguments, word for word."""
+        from erp_framework.api import erp_mcp_site
+
+        tools = {tool.name: tool for tool in erp_mcp_site.get_report_tools()}
+        run_args = tools["run_report"].input_schema["properties"]
+        self.assertEqual(
+            tools["list_reports"].description,
+            "The reports you may run, when run_report's description lists none: code ('report'), 'question', "
+            "'params' (each parameter that picks records, with the kind of record its IDs come from) and "
+            "'order_by' (the keys run_report sorts by, with labels). 'fields' adds more; 'balance' means balance "
+            "columns include everything before start_date.",
+        )
+        self.assertEqual(
+            tools["describe_report"].description,
+            "A report's columns and its parameters as JSON Schema ('params_schema'), plus the group by, time "
+            "series pattern and crosstab field its run_report line shows as shape.",
+        )
+        self.assertEqual(
+            tools["list_dynamic_report_models"].description,
+            "The kinds of record a run_dynamic_report spec may read, with their fields: name, verbose_name, "
+            "type, whether it is numeric, a date or a relation, and the related kind of record; plus the spec "
+            "grammar ('spec_schema', 'spec_guide', 'spec_example'). Name each kind of record and field by its "
+            "verbose_name.",
+        )
+        self.assertEqual(
+            run_args["params"]["description"],
+            "Report parameters, e.g. {'client_id': [5], 'start_date': '2026-01-01'}.",
+        )
+        self.assertEqual(
+            run_args["order_by"]["description"],
+            "A key of the report's order_by (list_reports, or '^' in its catalog line); prefix '-' for highest first.",
+        )
+        self.assertEqual(
+            tools["run_dynamic_report"].input_schema["properties"]["spec"]["description"],
+            "The report spec ('spec_schema').",
+        )
+
+    def test_admin_tools_and_descriptions_are_built_for_the_request(self):
+        """``get_tools``, ``get_tool`` and the dynamic models list hand the request on to the admin site."""
+        from admin_api_mcp.mcp.sites import AdminMcpSite
+
+        from erp_framework.api import erp_mcp_site
+
+        request = self.request()
+        with mock.patch.object(AdminMcpSite, "get_tools", autospec=True, return_value=[]) as admin_tools:
+            erp_mcp_site.get_tools(request)
+            erp_mcp_site.get_tool("list_models", request)
+        self.assertEqual(admin_tools.call_args_list, [mock.call(erp_mcp_site, request)] * 2)
+        with mock.patch.object(
+            AdminMcpSite, "get_model_description", autospec=True, return_value=None
+        ) as described:
+            self.call("list_dynamic_report_models")
+        self.assertTrue(described.call_args_list)
+        self.assertEqual({call.args[2].user for call in described.call_args_list}, {self.user})
+
+    def test_a_required_class_is_named_once(self):
+        """A computation class two others require comes once from ``computation_classes``."""
+        from slick_reporting.fields import ComputationField
+
+        from erp_framework.reporting.mcp import computation_classes
+
+        shared = type("Shared", (ComputationField,), {"name": "__shared__"})
+        left = type("Left", (ComputationField,), {"name": "__left__", "requires": [shared]})
+        right = type("Right", (ComputationField,), {"name": "__right__", "requires": [shared]})
+        top = type("Top", (ComputationField,), {"name": "__top__", "requires": [left, right]})
+        self.assertEqual(sorted(c.__name__ for c in computation_classes(top)), ["Left", "Right", "Shared", "Top"])
+
+    def test_default_dates_without_both_bounds_or_a_form_field(self):
+        """One date bound alone covers all dates; a bound the form lacks is 'any', one it has takes the field's initial."""
+        import datetime
+
+        from django import forms
+
+        from erp_framework.reporting import mcp
+
+        from .reports import ClientSalesMonthlySeries
+
+        one_bound = type("OneBound", (), {"date_field": "", "start_date_field_name": "date", "end_date_field_name": ""})
+        self.assertEqual(mcp.default_dates(None, one_bound), "all")
+        form = type("Form", (forms.Form,), {"start_date": forms.DateField(initial=datetime.date(2025, 3, 1))})
+        view = mock.Mock(get_initial=lambda: {}, get_form_class=lambda: form)
+        with mock.patch.object(mcp, "report_view", return_value=view):
+            self.assertEqual(mcp.default_dates(None, ClientSalesMonthlySeries), "2025-03-01 to any")
+
+    def test_labels_and_order_keys_of_reports_that_do_not_parse(self):
+        """Columns slick cannot parse are labelled by name, and a list report is asked for no order keys."""
+        from erp_framework.reporting import mcp
+
+        self.assertEqual(mcp.column_labels(ClientTotalBalance, ["no_such_column"]), ["no_such_column"])
+        with mock.patch.object(mcp, "parse_columns") as parse:
+            self.assertEqual(mcp.order_columns(ClientDetailedStatement), {})
+        parse.assert_not_called()
+
+    def test_labels_of_a_report_on_custom_group_querysets(self):
+        """A report grouped by custom querysets that lists ``__index__`` gets its labels from slick's parse."""
+        from slick_reporting.registry import field_registry
+
+        from erp_framework.reporting.mcp import column_labels
+        from erp_framework.reporting.views import ReportView
+
+        attrs = {
+            "report_model": SimpleSales,
+            "base_model": Client,
+            "date_field": "date",
+            "group_by_custom_querysets": [SimpleSales.objects.all()],
+            "columns": ["__index__", "__total__"],
+        }
+        report = type("SalesByQueryset", (ReportView,), attrs)
+        self.assertEqual(column_labels(report), [str(field_registry.get_field_by_name("__total__").verbose_name)])
+
+    def test_catalog_line_defaults_to_the_questions_level(self):
+        """``catalog_line`` without a level gives the line of the 'questions' level."""
+        from erp_framework.api import erp_mcp_site
+        from erp_framework.reporting.mcp import CATALOG_ENTRY_FIELDS, catalog_line, report_entry
+
+        entry = report_entry(erp_mcp_site, self.request(), ClientTotalBalance, CATALOG_ENTRY_FIELDS)
+        self.assertEqual(catalog_line(entry), catalog_line(entry, "questions"))
+        self.assertNotEqual(catalog_line(entry), catalog_line(entry, "codes"))
+
+    def test_list_reports_names_a_fields_value_that_is_no_list(self):
+        """``fields`` given as one name is refused with that name."""
+        from admin_api_mcp.custom_views import InvalidParams
+
+        from erp_framework.api import erp_mcp_site
+        from erp_framework.reporting.mcp import list_reports
+
+        with self.assertRaisesMessage(InvalidParams, "Unknown fields ['balance']."):
+            list_reports(erp_mcp_site, self.request(), {"fields": "balance"})
+
+    def test_cut_rows_help_names_the_first_record_param_or_none(self):
+        """Help for cut rows names the report's first record param when none is of its base model, and none without params."""
+        from erp_framework.api import erp_mcp_site
+        from erp_framework.reporting import mcp
+
+        result = {"row_count": 9, "truncated": True, "rows": [{}], "totals": {}}
+
+        def help_lines(record):
+            with mock.patch.object(mcp, "record_params", return_value=record), mock.patch.object(mcp, "report_view"):
+                return mcp.run_report_help(
+                    erp_mcp_site, self.request(), ClientTotalBalance, result, params={}, args={"order_by": "-__balance__"}
+                )
+
+        one_record = "For one record pass params {'store_id': [<id>]} with an ID from resolve_entities."
+        self.assertIn(one_record, help_lines({"store_id": "reporting_tests.store"}))
+        self.assertFalse([line for line in help_lines({}) if line.startswith("For one record")])
+
+    def test_order_by_edges(self):
+        """Only 'period' between underscores is the period order; the closest key is found without the '-' prefix."""
+        from admin_api_mcp.custom_views import InvalidParams
+
+        from erp_framework.reporting.mcp import check_order_by, drop_period_order
+
+        self.assertEqual(drop_period_order({"order_by": "Xperiod"}, True), {"order_by": "Xperiod"})
+        with self.assertRaises(InvalidParams) as refused:
+            check_order_by("-ab", ["-ac", "abzzzz", "Nonez"], lambda key: key)
+        self.assertEqual(refused.exception.extra["help"], ["-abzzzz"])
+
+    def test_an_unsortable_report_gets_a_retry_without_order_by(self):
+        """The retry call of a report with no order keys carries no order_by."""
+        out, err = self.call("run_report", {"report": "client.clientdetailedstatement", "order_by": "value"})
+        self.assertEqual((err, out["help"]), (True, ["run_report(report='client.clientdetailedstatement')"]))
+
+    def test_a_spec_refused_without_field_errors_keeps_its_message(self):
+        """A dynamic report refused with a message of no field answers invalid_params with that message."""
+        from erp_framework.reporting import mcp
+
+        spec = {"report_model": "reporting_tests.SimpleSales", "kind": "list", "columns": ["slug", "value"]}
+        with mock.patch.object(mcp, "run_dynamic_report", side_effect=ValidationError("Not this one.")):
+            out, err = self.call("run_dynamic_report", {"spec": spec})
+        self.assertEqual((err, out["error"], out["non_field_errors"]), (True, "invalid_params", ["Not this one."]))

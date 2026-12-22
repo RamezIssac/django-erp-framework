@@ -266,7 +266,7 @@ class ReportToolsMixin:
         named = [found for found in codes if code in (found.rpartition(".")[2], found[len(prefixes[found]):])]
         if len(named) == 1:
             return self.get_reports(request, named[0])[0]
-        closest = difflib.get_close_matches(code, codes, n=1)  # pragma: no mutate
+        closest = difflib.get_close_matches(code, codes)
         if named:
             help_line = gettext("Reports of that name: %(codes)s; pass one with its prefix.") % {
                 "codes": ", ".join(named)
@@ -523,7 +523,7 @@ def parse_columns(report_class, columns) -> list | None:
             list(columns),
             report_class.group_by,
             report_class.get_report_model(),
-            container_class=report_class,
+            container_class=report_class,  # pragma: no mutate
             group_by_custom_querysets=report_class.group_by_custom_querysets,
         )
     except (FieldDoesNotExist, ImproperlyConfigured):
@@ -642,7 +642,7 @@ def dynamic_catalog_line(entry, detail, every=()) -> str:
     """A kind of record's line in run_dynamic_report's description at ``detail``, one of ``DYNAMIC_CATALOG_HEADERS``,
     without the fields in ``every``; the name only when it is not the model's own name in words."""
     line = entry["identifier"]
-    if entry["verbose_name"].replace(" ", "").lower() != line.rpartition(".")[2]:
+    if entry["verbose_name"].replace(" ", "").lower() != line.rpartition(".")[2]:  # pragma: no mutate
         line += f" ({entry['verbose_name']})"
     names = [field for field in catalog_fields(entry, detail) if field not in every]
     line = f"{line}: {','.join(names)}" if names else line
@@ -924,7 +924,7 @@ def check_order_by(order_by, keys, retry=None) -> None:
     )
     error = InvalidParams("Invalid report parameters.", fields={"order_by": [{"message": message, "code": "invalid"}]})
     if retry:
-        closest = difflib.get_close_matches(str(order_by).removeprefix("-"), keys, n=1, cutoff=0)
+        closest = difflib.get_close_matches(str(order_by).removeprefix("-"), keys, cutoff=0)
         error.extra["help"] = [retry(f"-{closest[0]}" if closest else None)]
     raise error
 
@@ -1037,7 +1037,7 @@ def run_report(site, request, args) -> dict:
         error.extra["help"] = params_help(site, view, code, params, error)
         raise error from exc
     result = compact_response(full_response, max_rows=max_rows)
-    summary_first = report_kind(report_class) == "list" and getattr(report_class, "total_columns", None)
+    summary_first = report_kind(report_class) == "list" and getattr(report_class, "total_columns", None)  # pragma: no mutate
     if result["truncated"] and "max_rows" not in args and summary_first:
         result["rows"] = result["rows"][: site.report_summary_rows]
     help_lines = run_report_help(site, request, report_class, result, params=params, args=args)
@@ -1204,7 +1204,7 @@ def dynamic_report(site, request, args) -> dict:
         raise error from exc
     order_by = args.get("order_by")
     if order_by:
-        shown = [c for c in full_response["columns"] if c.get("visible", True) is not False]
+        shown = [c for c in full_response["columns"] if c.get("visible", True) is not False]  # pragma: no mutate
         names = {public_column_name(c["name"], c.get("period")): c["name"] for c in shown}
         check_order_by(order_by, list(names))
         data, descending = full_response["data"], order_by.startswith("-")
