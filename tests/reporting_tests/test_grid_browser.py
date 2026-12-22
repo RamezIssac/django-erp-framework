@@ -11,7 +11,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.wait import WebDriverWait
 
-from .models import Client, Journal, JournalItem
+from .models import Client, Journal, JournalItem, Order, OrderLine, Product
 from .test_admin import documented_app_order
 
 User = get_user_model()
@@ -238,6 +238,29 @@ class GridAutosaveBrowserTest(SeleniumTestCase, StaticLiveServerTestCase):
         self.press_alt("e")
         self.wait_for_status("Connection lost, retrying…")
         self.assertEqual(self.selenium.current_url, change_url)
+
+    def test_a_document_without_a_number_keeps_its_rows_through_a_lost_connection(self):
+        product = Product.objects.create(name="Product 1", lastmod_user=User.objects.get())
+        order = Order.objects.create(date_placed=now(), client=Client.objects.get(name="Client 1"))
+        self.open("reporting_tests_order_change", order.pk)
+        for tab in self.selenium.find_elements(By.XPATH, "//button[@role='tab'][normalize-space()!='General']"):
+            tab.click()
+        self.selenium.execute_script("window.erpPrepopulatedGrid.network.retryDelays = [60000];")
+        self.selenium.execute_script(FAIL_NETWORK + OFFLINE)
+        quantity = self.selenium.find_element(By.NAME, "orderline_set-0-quantity")
+        quantity.send_keys(Keys.CONTROL, "a")
+        quantity.send_keys("3", Keys.TAB)
+        self.wait_for_status("Connection lost, retrying…")
+        change_url = self.selenium.current_url
+        self.press_alt("e")
+        self.pause()
+        self.assertEqual(self.selenium.current_url, change_url)
+        self.assertFalse(OrderLine.objects.exists())
+
+        self.selenium.execute_script(BACK_ONLINE)
+        self.wait_until(lambda d: d.current_url.endswith(reverse("erp_framework:reporting_tests_order_changelist")))
+        line = OrderLine.objects.get(order=order)
+        self.assertEqual((line.product, line.quantity), (product, 3))
 
     def test_alt_c_and_alt_n_on_an_entity_form(self):
 

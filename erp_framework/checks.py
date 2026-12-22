@@ -1,6 +1,6 @@
 from django.apps import apps
 from django.conf import settings
-from django.core.checks import Error, register
+from django.core.checks import Error, Warning, register
 
 
 @register()
@@ -67,4 +67,29 @@ def theme_integration_check(app_configs=None, **kwargs):
         )
         for integration, (theme_app, extra) in THEME_INTEGRATIONS.items()
         if apps.is_installed(integration) and not apps.is_installed(theme_app)
+    ]
+
+
+@register()
+def report_settings_check(app_configs=None, **kwargs):
+    """``erp_framework.W002`` (``hidden_reports``) and ``W003`` (``report_menu_groups``): a code of no registered report."""
+    from .base import app_settings
+    from .reporting.registry import report_registry
+
+    registered = report_registry.get_all_reports(all_sites=True, include_hidden=True)
+    known = {report.get_report_code().lower() for report in registered}
+    named = [("hidden_reports", "erp_framework.W002", app_settings.get_setting("hidden_reports"))] + [
+        ("report_menu_groups", "erp_framework.W003", group["reports"])
+        for group in app_settings.get_setting("report_menu_groups")
+    ]
+    return [
+        Warning(
+            f"ERP_FRAMEWORK_SETTINGS[{setting!r}] names {code!r}, which matches no registered report.",
+            hint="A report code reads '<base model name>.<report slug>', the two parts of the report URL.",
+            obj="settings",
+            id=check_id,
+        )
+        for setting, check_id, codes in named
+        for code in codes
+        if code.lower() not in known
     ]

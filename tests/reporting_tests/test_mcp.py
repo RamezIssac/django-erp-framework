@@ -104,9 +104,9 @@ class ReportToolsTests(BaseTestData, TestCase):
             "client.clientsalesmonthlyseries",
             {"client_id": [self.client1.pk], "start_date": f"{year}-02-01", "end_date": f"{year}-03-31"},
         )
-        # A period column is keyed by the period's end: February ends {year}-03-01, March {year}-04-01.
-        periods = {n.split("TS")[1] for n in self.column_names(out) if "TS" in n}
-        self.assertEqual(periods, {f"{year}0301", f"{year}0401"})
+        # A period column ends with the period's first day: __total__{year}_02_01 is February.
+        periods = {n.rpartition("__")[2] for n in self.column_names(out) if n.startswith("__total__")}
+        self.assertEqual(periods, {f"{year}_02_01", f"{year}_03_01"})
         self.assertEqual(out["row_count"], 1)
 
     def test_run_crosstab_report(self):

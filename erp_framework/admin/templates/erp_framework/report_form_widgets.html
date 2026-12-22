@@ -1,0 +1,6 @@
+{% load erp_reporting_tags %}{% get_report_form_widgets as widgets %}
+{% block widgets_css %}{% for href in widgets.css %}
+    <link rel="stylesheet" href="{{ href }}">{% endfor %}{% endblock %}
+{{ widgets.config|json_script:"erp-report-form-widgets" }}
+{% block widgets_js %}{% for src in widgets.js %}
+    <script src="{{ src }}" defer></script>{% endfor %}{% endblock %}

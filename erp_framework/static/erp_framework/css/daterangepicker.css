@@ -1,0 +1,27 @@
+/* daterangepicker 3.1 on the report filter form: the page font, and a mirrored layout under its "rtl" class. */
+.daterangepicker {
+    font-family: inherit;
+}
+
+.daterangepicker.rtl {
+    direction: rtl;
+    text-align: right;
+}
+
+.daterangepicker.rtl .ranges,
+.daterangepicker.rtl .drp-calendar {
+    float: right;
+}
+
+.daterangepicker.rtl .drp-selected {
+    direction: ltr;
+    unicode-bidi: isolate;
+}
+
+.daterangepicker.rtl .calendar-table .next span {
+    transform: rotate(135deg);
+}
+
+.daterangepicker.rtl .calendar-table .prev span {
+    transform: rotate(-45deg);
+}

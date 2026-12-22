@@ -1,12 +1,101 @@
 # from __future__ import unicode_literals
+import datetime
 import logging
 
 import csv
+from django import forms
+from django.db.models import QuerySet
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.utils import timezone
+from django.utils.formats import date_format
+from slick_reporting.app_settings import SLICK_REPORTING_SETTINGS
+from slick_reporting.generator import ReportGenerator
+from slick_reporting.helpers import normalize_column_type
+from slick_reporting.views import PrintHTMLExport
 
 
 logger = logging.getLogger(__name__)
+
+
+class ReportPrint(PrintHTMLExport):
+    """The print page: company, report title, period, chosen filters, the rows and a totals row."""
+
+    template_name = "erp_framework/print_report.html"
+
+    def __init__(self, request, report_data, report_title, view=None):
+        """Keep the report ``view``: its form holds the chosen filters."""
+        super().__init__(request, report_data, report_title)
+        self.view = view
+
+    def get_response(self):
+        """Render the print page."""
+        from erp_framework.sites import erp_admin_site
+
+        columns = [col for col in self.report_data["columns"] if col.get("visible", True)]
+        rows = ReportGenerator.columns_to_rows(self.report_data["data"])
+        context = {
+            "company": erp_admin_site.site_header,
+            "report_title": self.report_title,
+            "period": self.report_data["metadata"]["date_window"]["label"],
+            "filters": self.get_filters(),
+            "headers": [(col["verbose_name"], is_number(col)) for col in columns],
+            "rows": [[(format_cell(row[col["name"]], col), is_number(col)) for col in columns] for row in rows],
+            "totals": get_totals(columns, rows),
+        }
+        return render(self.request, self.template_name, context)
+
+    def get_filters(self):
+        """Return ``(label, value)`` of each filter the user chose; the dates show as the period."""
+        form = getattr(self.view, "form", None)
+        filters = []
+        for name, field in form.fields.items() if form else ():
+            value = form.cleaned_data.get(name)
+            if name in ("start_date", "end_date") or isinstance(value, bool):
+                continue
+            if isinstance(value, (QuerySet, list, tuple)):
+                value = ", ".join(str(item) for item in value)
+            elif isinstance(field, forms.ChoiceField) and not isinstance(field, forms.ModelChoiceField):
+                value = dict(field.choices).get(value)
+            if value:
+                filters.append((form[name].label, value))
+        return filters
+
+
+def is_number(column):
+    """True when ``column`` holds numbers."""
+    return normalize_column_type(column.get("type")) == "number"
+
+
+def format_number(value, column):
+    """Format ``value`` with the column's ``number_format``: decimal places and thousands separator."""
+    number_format = {**SLICK_REPORTING_SETTINGS["NUMBER_FORMAT"], **column.get("number_format", {})}
+    text = f"{value:,.{number_format['decimal_places']}f}"
+    return text.replace(",", number_format["thousands_separator"])
+
+
+def format_cell(value, column):
+    """Return the printed text of a cell: blank for None, formatted numbers, local dates."""
+    if value is None:
+        return ""
+    if isinstance(value, datetime.datetime):
+        return date_format(timezone.localtime(value) if timezone.is_aware(value) else value, "Y-m-d H:i")
+    if isinstance(value, datetime.date):
+        return date_format(value, "Y-m-d")
+    if is_number(column) and not isinstance(value, (bool, str)):
+        return format_number(value, column)
+    return value
+
+
+def get_totals(columns, rows):
+    """Return the totals row: the sum of each summable number column, blank elsewhere; None when none sums."""
+    summed = [col.get("is_summable") is True and is_number(col) for col in columns]
+    if not any(summed):
+        return None
+    return [
+        format_number(sum(row[col["name"]] or 0 for row in rows), col) if is_summed else ""
+        for col, is_summed in zip(columns, summed)
+    ]
 
 
 def regroup_data(obj_list, header_report, key):

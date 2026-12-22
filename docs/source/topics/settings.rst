@@ -67,6 +67,67 @@ The function should have this signature.
 
 
 
+``report_form_widgets``
+-----------------------
+
+Turns off, replaces the assets of, or passes options to the report filter form's select2 boxes and date range
+picker. See :ref:`report_form_widgets`.
+
+.. code-block:: python
+
+    ERP_FRAMEWORK_SETTINGS = {
+        "report_form_widgets": {
+            "select2": {"options": {"minimumInputLength": 2}},
+            "date_range": {"presets": ["this_month", "last_month"]},
+        },
+    }
+
+
+``doc_type_labels``
+-------------------
+
+Labels of document type codes in report results, over the transaction models' verbose names. See
+:ref:`reporting`.
+
+.. code-block:: python
+
+    ERP_FRAMEWORK_SETTINGS = {"doc_type_labels": {"opening_balance": _("Balance brought forward")}}
+
+
+``hidden_reports``
+------------------
+
+Default ``[]``
+
+Report codes (``"<base model name>.<report slug>"``) to hide for every user: no menu entry, a 404 at the report URL,
+absent from the MCP report tools and the widgets. See :ref:`hidden_reports`.
+
+.. code-block:: python
+
+    ERP_FRAMEWORK_SETTINGS = {
+        "hidden_reports": ["product.profitability"],
+    }
+
+
+``report_menu_groups``
+----------------------
+
+Default ``[]``
+
+Named groups of the reports menu, each a dict of ``title`` and ``reports`` (report codes, in menu order).
+A report no group names stays in its base model group. See :ref:`report_menu_groups`.
+The optional ``slug`` names the group's page (``reports/<slug>/``, default ``group-<position>``), see
+:ref:`report_group_pages`.
+
+.. code-block:: python
+
+    ERP_FRAMEWORK_SETTINGS = {
+        "report_menu_groups": [
+            {"title": _("Who owes what"), "reports": ["client.balances", "supplier.balances"]},
+        ],
+    }
+
+
 Admin theme settings
 ====================
 

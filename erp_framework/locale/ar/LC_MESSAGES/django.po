@@ -391,3 +391,110 @@ msgstr "انقطع الاتصال، جارٍ إعادة المحاولة…"
 #: admin/prepopulated.py:354
 msgid "Not saved yet: waiting for the connection."
 msgstr "لم يُحفظ بعد: في انتظار عودة الاتصال."
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Today"
+msgstr "اليوم"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "This week"
+msgstr "هذا الأسبوع"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "This month"
+msgstr "هذا الشهر"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Last month"
+msgstr "الشهر الماضي"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "This year"
+msgstr "هذا العام"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Apply"
+msgstr "تطبيق"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Cancel"
+msgstr "إلغاء"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Custom range"
+msgstr "فترة مخصصة"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Yesterday"
+msgstr "أمس"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Last week"
+msgstr "الأسبوع الماضي"
+
+#: reporting/templatetags/erp_reporting_tags.py
+msgid "Last 7 days"
+msgstr "آخر 7 أيام"
+
+#: base/app_settings.py
+msgid "Opening balance"
+msgstr "رصيد افتتاحي"
+
+#: admin/templates/erp_framework/print_report.html
+msgid "Total"
+msgstr "الإجمالي"
+
+# Report page strings emitted by django-slick-reporting and the report packages.
+msgid "Share"
+msgstr "مشاركة"
+
+msgid "Copied!"
+msgstr "تم النسخ!"
+
+#, python-format
+msgid "From %(start)s to %(end)s"
+msgstr "من %(start)s إلى %(end)s"
+
+#, python-format
+msgid "From %(start)s"
+msgstr "من %(start)s"
+
+#, python-format
+msgid "As of %(end)s"
+msgstr "حتى %(end)s"
+
+msgid "All time"
+msgstr "كل الفترات"
+
+msgid "Debit Value"
+msgstr "مدين"
+
+msgid "Credit Value"
+msgstr "دائن"
+
+msgid "Balance Value"
+msgstr "الرصيد"
+
+msgid "Debit Qty"
+msgstr "كمية واردة"
+
+msgid "Credit Qty"
+msgstr "كمية منصرفة"
+
+msgid "Balance Qty"
+msgstr "رصيد الكمية"
+
+msgid "product"
+msgstr "الصنف"
+
+msgid "store"
+msgstr "المخزن"
+
+#: admin/templates/erp_framework/report_groups.html
+msgid "No reports available."
+msgstr "لا توجد تقارير متاحة."
+
+#: admin/admin.py
+#, python-format
+msgid "Number %(taken)s was already taken: this %(name)s got number %(number)s."
+msgstr "الرقم %(taken)s مستخدم بالفعل: حصل هذا المستند (%(name)s) على الرقم %(number)s."

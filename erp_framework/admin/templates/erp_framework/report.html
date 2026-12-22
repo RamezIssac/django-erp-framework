@@ -9,8 +9,10 @@
     <ul class="breadcrumb heading-text">
         <a href="{% url 'admin:index' %}" class="breadcrumb-item">
             <i class="icon-home2 mx-2"></i> {% trans 'Home' %} </a>
-        <a class="breadcrumb-item"> {% trans 'Reports' %}</a>
-        {#        <a class="breadcrumb-item"> {% get_model_verbose_name_plural base_model %} </a>#}
+        <a href="{% url 'admin:reports' %}" class="breadcrumb-item"> {% trans 'Reports' %}</a>
+        {% if report_group %}
+            <a href="{% url 'admin:report_group' report_group.slug %}" class="breadcrumb-item"> {{ report_group.title }}</a>
+        {% endif %}
         <a class="breadcrumb-item"> {{ title }}</a>
     </ul>
 
@@ -19,8 +21,15 @@
 {% block content %}
     <div class="col-lg-12">
 
+        {% block report_description %}
+            {% if report.report_description %}
+                <p class="report-description text-muted">{{ report.report_description }}</p>
+            {% endif %}
+        {% endblock %}
+
         {% if form %}
             {% include "slick_reporting/report_form.html" %}
+            {% block report_form_widgets %}{% include "erp_framework/report_form_widgets.html" %}{% endblock %}
         {% endif %}
 
 
@@ -33,6 +42,7 @@
                              data-report-url="{{ request.path }}"
                              data-extra-params=""
                              data-form-selector="#reportForm"
+                                {% if form %} data-fail-callback="erpReportFormWidgets.showErrors"{% endif %}
                                 {% if not auto_load %} data-no-auto-load{% endif %}
                              data-display-chart-selector="True">
                             <div data-report-chart>

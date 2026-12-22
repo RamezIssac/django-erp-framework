@@ -18,6 +18,12 @@ The ``get_report`` tag will return a ``Report`` object that can be used to
 render the report. The ``get_widget`` tag will render
 the report as a card with a title, a table and a chart container.
 
+For a report hidden by ``ERP_FRAMEWORK_SETTINGS["hidden_reports"]`` (:ref:`hidden_reports`), ``get_report`` returns
+``None`` and ``get_widget`` and ``get_html_panel`` render nothing. A report that is not registered raises ``NotRegistered``.
+
+Note: wrap a hand-written ``data-report-widget`` block in ``{% if report %}``, not only the tag call, because
+``get_report_url`` needs a report.
+
 This code above will be actually rendered as this in the html page:
 
 .. code-block:: html+django
