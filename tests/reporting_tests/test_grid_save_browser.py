@@ -145,3 +145,18 @@ class GridSaveBrowserTest(SeleniumTestCase, StaticLiveServerTestCase):
         self.wait_until(lambda d: self.status() == "1 rows not saved")
         self.assertIn("Changed by someone else", self.row_input("Client 2", "data").get_attribute("title"))
         self.assertEqual(JournalItem.objects.get(client__name="Client 2").data, "repriced")
+
+    def test_save_after_autosave_keeps_the_number_the_document_got(self):
+        """The suggested number is taken before the first autosave: the page Save keeps the next free one."""
+        Journal.objects.create(data="journal 7", lastmod_user=self.user, date=now(), slug="7")
+        self.selenium.get(self.live_server_url + reverse("erp_framework:reporting_tests_journal_add"))
+        self.assertEqual(self.selenium.find_element(By.NAME, "slug").get_attribute("value"), "8")
+        Journal.objects.create(data="journal 8", lastmod_user=self.user, date=now(), slug="8")
+
+        self.selenium.find_element(By.XPATH, "//button[@role='tab'][normalize-space()='Journal items']").click()
+        self.commit("Client 1", "typed here")
+        self.wait_until(lambda d: self.status() == "All changes saved")
+        self.assertEqual(self.selenium.find_element(By.NAME, "slug").get_attribute("value"), "9")
+        self.selenium.find_element(By.NAME, "_save").click()
+        self.wait_until(lambda d: "/add/" not in d.current_url and "/change/" not in d.current_url)
+        self.assertEqual(sorted(Journal.objects.values_list("slug", flat=True)), ["7", "8", "9", "j1"])
