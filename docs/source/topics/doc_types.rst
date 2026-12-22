@@ -168,6 +168,12 @@ source without the field gives a typed ``NULL``.
 
 Run ``makemigrations``: it records an unmanaged ``CreateModel`` in the app and no SQL.
 
+A project whose movements models date from before the views were named per app (views
+``erp_movements_<entity app>_<entity>``, arguments ``field_name`` and ``extra_columns``) runs
+``makemigrations`` once. It writes one ``AlterModelTable`` per movements model, which changes no
+table, and ``migrate`` rebuilds the views under the new names. ``extra_columns=["discount"]`` becomes
+``columns=["discount"]``; a source without the field then gives ``NULL`` where it gave ``0``.
+
 A project app defines its own movements model next to the library ones. Here a ``custom`` app adds
 subscription invoices and a view over sales, subscriptions and payments:
 
