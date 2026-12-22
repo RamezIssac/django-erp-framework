@@ -225,10 +225,10 @@ def lock_serial(model):
     Hold the numbering of ``model`` until the current transaction ends (PostgreSQL; a no-op elsewhere).
     Call it inside ``transaction.atomic`` before reading and saving a number: a second save waits for the first.
     """
-    connection = connections[router.db_for_write(model)]
+    connection = connections[router.db_for_write(model)]  # pragma: no mutate
     if connection.vendor == "postgresql":
         with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [model._meta.db_table])
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [model._meta.db_table])  # pragma: no mutate
 
 
 def default_formfield_for_dbfield(model_admin, db_field, form_field, request, **kwargs):

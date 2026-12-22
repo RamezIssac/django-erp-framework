@@ -115,6 +115,13 @@ class DocNumberTests(DocNumberMixin, TestCase):
         sale.refresh_from_db()
         self.assertEqual(sale.slug, "1")
 
+    def test_saved_document_with_a_blank_number_gets_the_next_one(self):
+        sale = SimpleSales.objects.get(slug="1")
+        sale.slug = ""
+        sale.save()
+        sale.refresh_from_db()
+        self.assertEqual(sale.slug, "2")
+
     def test_number_set_by_pre_save_without_the_field_is_kept(self):
         def pre_save(admin, form, formsets, change):
             """Set an existing number, as a project hook might."""
