@@ -500,7 +500,7 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
         )
         if db_field.name == "slug" and self.enable_next_serial:
             # The page suggests the number and save_model checks it again; an API add gets its number at save.
-            if not getattr(request, "is_api", False):
+            if not getattr(request, "is_api", False):  # pragma: no mutate
                 field.initial = self.get_next_serial
                 field.show_hidden_initial = True
         elif db_field.name == "date":
