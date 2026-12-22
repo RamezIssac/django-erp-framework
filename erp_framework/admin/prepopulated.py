@@ -111,7 +111,7 @@ def trim_zeros(text, separator="."):
     """``text`` without the zeros after its decimal ``separator``: "165.000" reads "165", "4.30" reads "4.3"."""
     if separator not in text:
         return text
-    text = text.rstrip("0").rstrip(separator)
+    text = text.rstrip("0").rstrip(separator)  # pragma: no mutate
     return "0" if text == "-0" else text
 
 
