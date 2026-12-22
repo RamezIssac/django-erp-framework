@@ -389,6 +389,8 @@ class PrepopulatedInlineMixin:
                     "saved": gettext("All changes saved"),
                     "failed": gettext("%(count)s rows not saved"),
                     "error": gettext("Could not save this row."),
+                    "offline": gettext("Connection lost, retrying…"),
+                    "rowOffline": gettext("Not saved yet: waiting for the connection."),
                 },
             }
         return config

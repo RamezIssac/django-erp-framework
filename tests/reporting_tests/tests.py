@@ -905,6 +905,17 @@ class TestPrepopulatedSheet(BaseTestData, TestCase):
             response = self.client.get(url)
             self.assertNotContains(response, "erp-grid-shortcuts")
 
+    def test_autosave_config_has_the_connection_messages_in_arabic(self):
+        from django.utils import translation
+
+        response = self.client.get(reverse("erp_framework:reporting_tests_journal_add"))
+        inline = response.context["inline_admin_formsets"][0].opts
+        with translation.override("ar"):
+            messages = inline.grid_config["autosave"]["messages"]
+        self.assertEqual(messages["offline"], "انقطع الاتصال، جارٍ إعادة المحاولة…")
+        self.assertEqual(messages["rowOffline"], "لم يُحفظ بعد: في انتظار عودة الاتصال.")
+        self.assertEqual(messages["failed"], "%(count)s سطر لم يتم حفظه")
+
     # ── Autosave ────────────────────────────────────────────────────────────
 
     def test_autosave_creates_then_updates_same_item(self):

@@ -367,6 +367,31 @@ msgstr "اختر صفحة من القائمة للبدء."
 msgid "No documentation pages are available yet."
 msgstr "لا توجد صفحات توثيق متاحة بعد."
 
+#: admin/prepopulated.py:349
+msgid "Saving…"
+msgstr "جارٍ الحفظ…"
+
+#: admin/prepopulated.py:350
+msgid "All changes saved"
+msgstr "تم حفظ كل التغييرات"
+
+#: admin/prepopulated.py:351
+#, python-format
+msgid "%(count)s rows not saved"
+msgstr "%(count)s سطر لم يتم حفظه"
+
+#: admin/prepopulated.py:352
+msgid "Could not save this row."
+msgstr "تعذّر حفظ هذا السطر."
+
+#: admin/prepopulated.py:353
+msgid "Connection lost, retrying…"
+msgstr "انقطع الاتصال، جارٍ إعادة المحاولة…"
+
+#: admin/prepopulated.py:354
+msgid "Not saved yet: waiting for the connection."
+msgstr "لم يُحفظ بعد: في انتظار عودة الاتصال."
+
 #: reporting/templatetags/erp_reporting_tags.py
 msgid "Today"
 msgstr "اليوم"
