@@ -11,6 +11,7 @@
  *     summaries: [{label: "Avg price", expr: "value / quantity"}],  // over totals
  *     decimals:  {value: 2, ...},
  *     enterAsTab: true,
+ *     trimZeros: false,   // numbers read without the zeros after the point (display only)
  *     autosave:  {url: "/.../grid-autosave/", messages: {...}}   // optional
  *   }
  *
@@ -73,9 +74,21 @@
     return isNaN(n) ? 0 : n;
   }
 
-  function format(value, decimals) {
+  /** "165.000" reads "165", "4.30" reads "4.3"; text without a decimal point is kept. */
+  function trimZeros(text) {
+    if (text.indexOf(".") === -1) return text;
+    text = text.replace(/0+$/, "").replace(/\.$/, "");
+    return text === "-0" ? "0" : text;
+  }
+
+  function format(value, decimals, trim) {
     if (decimals === null || decimals === undefined) decimals = 2;
-    return Number(value).toFixed(decimals);
+    var text = Number(value).toFixed(decimals);
+    return trim ? trimZeros(text) : text;
+  }
+
+  function isNumeric(el) {
+    return el.type === "number" || el.classList.contains("erp-num");
   }
 
   var NAME_RE = /-(\d+)-(\w+)$/;
@@ -217,7 +230,7 @@
       var result = c.evaluate(values);
       values[c.name] = result;
       var input = fieldInput(row, c.name);
-      if (input) input.value = format(result, self.decimals[c.name]);
+      if (input) input.value = format(result, self.decimals[c.name], self.config.trimZeros);
     });
     return values;
   };
@@ -267,12 +280,12 @@
     this.totals.forEach(function (t, k) {
       sums[t.name] = self.sums ? self.sums[k] : 0;
       var out = self.totalsOutputs[t.name];
-      if (out) out.textContent = format(sums[t.name], self.decimals[t.name]);
+      if (out) out.textContent = format(sums[t.name], self.decimals[t.name], self.config.trimZeros);
     });
     var summaries = this.summaries.map(function (s, i) {
       var value = s.evaluate(sums);
       var out = self.summaryOutputs[i];
-      if (out) out.textContent = format(value, 2);
+      if (out) out.textContent = format(value, 2, self.config.trimZeros);
       return { label: s.label, value: value };
     });
     this.group.dispatchEvent(
@@ -471,6 +484,12 @@
       if (!selectable(el)) return;
       if (pointerDown) clickFocused = el;
       else selectAll(el);
+    });
+    // A number cell left holding its saved value reads it trimmed (trimZeros).
+    this.group.addEventListener("focusout", function (event) {
+      var el = event.target;
+      var original = el.name && self.group.querySelector('[name="' + ORIGINAL + el.name + '"]');
+      if (original && el.value === original.value) el.value = self.shown(el)(el.value);
     });
     this.group.addEventListener("dblclick", function (event) {
       if (isCell(event.target) && hasCaret(event.target)) self.editing = event.target;
@@ -726,7 +745,8 @@
     row.classList.remove("erp-row-dirty");
     row.classList.add("erp-row-saving");
     this.setStatus();
-    return this.post(this.payload(row)).then(function (result) {
+    var sent = this.payload(row);
+    return this.post(sent).then(function (result) {
       self.inflight--;
       row.classList.remove("erp-row-saving");
       // No response: retry until the network is back. A server error: retry a few times.
@@ -739,7 +759,7 @@
         self.failed.delete(row);
         if (!self.objectId || data.created) self.adopt(data);
         if (data.pk) self.markSaved(row, data.pk);
-        self.applyValues(row, data.values || {});
+        self.applyValues(row, data.values || {}, sent);
         row.classList.add("erp-row-saved");
         setTimeout(function () {
           row.classList.remove("erp-row-saved");
@@ -848,8 +868,11 @@
     });
   };
 
-  /** Saved values: they become the cells' originals, and show in computed cells and cells left as drawn. */
-  Grid.prototype.applyValues = function (row, values) {
+  /**
+   * Saved values: they become the cells' originals, and show in computed cells and cells left as drawn.
+   * With trimZeros a number cell still holding what `sent` posted also reads the saved value, trimmed.
+   */
+  Grid.prototype.applyValues = function (row, values, sent) {
     var self = this;
     var changed = false;
     Object.keys(values).forEach(function (name) {
@@ -858,14 +881,22 @@
       var original = row.querySelector('[name="' + ORIGINAL + input.name + '"]');
       if (!original && self.computedNames.indexOf(name) === -1) return;
       var value = values[name] === null ? "" : String(values[name]);
-      var asDrawn = !original || input.value === original.value;
+      var shown = self.shown(input);
+      var asDrawn = !original || input.value === shown(original.value);
+      var asSent = self.config.trimZeros && isNumeric(input) && sent && input.value === sent[sent._row + "-" + name];
       if (original) original.value = value;
-      if (asDrawn && input.type !== "checkbox" && document.activeElement !== input && input.value !== value) {
+      value = shown(value);
+      if ((asDrawn || asSent) && input.type !== "checkbox" && document.activeElement !== input && input.value !== value) {
         input.value = value;
         changed = true;
       }
     });
     if (changed) this.rowChanged(row);
+  };
+
+  /** How `input` shows a value: trimmed for a number cell with trimZeros, else as is. */
+  Grid.prototype.shown = function (input) {
+    return this.config.trimZeros && isNumeric(input) ? trimZeros : String;
   };
 
   Grid.prototype.clearErrors = function (row) {
