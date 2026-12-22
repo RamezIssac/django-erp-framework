@@ -104,6 +104,17 @@ With ``numeric_text_inputs = True`` (default), number inputs are rendered as
 change a value. The header row and the entity column stay visible while
 scrolling.
 
+With ``trim_trailing_zeros = True`` (default ``False``), the sheet shows numbers
+without the zeros after the decimal point: 165.000 reads 165, 4.30 reads 4.3.
+This covers the cells the page loads with (read-only cells of the fast grid
+included), computed cells and the totals bar. A typed value reads trimmed once
+its row is saved and the cell is left. The cell originals, the saves and the
+computations keep the full value. A row saved again without a change stays
+unchanged.
+
+In a right-to-left page, number cells and totals read left to right with the
+minus in front (-11453.3).
+
 Fast rendering
 --------------
 

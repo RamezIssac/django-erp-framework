@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from django.apps import apps
 from django.core.checks import Error
 from django.core.exceptions import FieldDoesNotExist
-from django.db import DEFAULT_DB_ALIAS, connections, models, router
+from django.db import DEFAULT_DB_ALIAS, DatabaseError, connections, models, router, transaction
 from django.utils.translation import gettext_lazy as _
 
 from .doc_types import entity_foreign_key, transaction_models
@@ -104,10 +104,30 @@ def movements_models():
     return [model for model in apps.get_models() if issubclass(model, MovementsModel)]
 
 
+def _is_view_source(model):
+    """Return whether ``model`` is unmanaged and reads a view built from its ``movement_view_sql``."""
+    return not model._meta.managed and callable(getattr(model, "movement_view_sql", None))
+
+
+def view_sources():
+    """Return the transaction models backed by a view of their own, sorted by label."""
+    models = transaction_models(include_proxies=False)  # pragma: no mutate (None is False here)
+    return sorted(filter(_is_view_source, models), key=lambda model: model._meta.label_lower)
+
+
+def source_view_sql(model, connection):
+    """Return the CREATE VIEW statement of a view source, its query parameters inlined."""
+    sql, params = model.movement_view_sql(connection)
+    connection.ensure_connection()
+    editor = connection.schema_editor()
+    quoted = tuple(editor.quote_value(param) for param in params)
+    return f"CREATE VIEW {_quote(model._meta.db_table)} AS\n{sql % quoted}"
+
+
 def movement_sources(movements_model):
     """
     Return the source models, one per table: the declared ``sources``, or else every transaction
-    table holding the entity foreign key, sorted by label.
+    table or view source holding the entity foreign key, sorted by label.
     """
     declared = movements_model.movements_spec.sources
     if declared is not None:
@@ -117,7 +137,7 @@ def movement_sources(movements_model):
     for model in models:
         fk = entity_foreign_key(model, movements_model.movements_field, movements_model.movements_entity)
         owner = fk and fk.model._meta.concrete_model
-        if owner in models and owner._meta.managed:
+        if owner in models and (owner._meta.managed or _is_view_source(owner)):
             owners[owner._meta.label_lower] = owner
     return [owners[label] for label in sorted(owners)]
 
@@ -272,10 +292,10 @@ def _views_and_tables(connection):
     return views, {t.name for t in table_list if t.type == "t"}
 
 
-def present_sources(movements_model, connection, tables=None):
-    """Return ``(present, missing)`` source models, by the tables and columns in the database."""
-    if tables is None:
-        tables = _views_and_tables(connection)[1]
+def present_sources(movements_model, connection):
+    """Return ``(present, missing)`` source models, by the tables, views and columns in the database."""
+    views, tables = _views_and_tables(connection)
+    tables = views | tables
     described = {}
     present, missing = [], []
     with connection.cursor() as cursor:
@@ -339,25 +359,43 @@ def _describe(field):
 
 
 def drop_movement_views(using=DEFAULT_DB_ALIAS):
-    """Drop the views of the current movements models and every view named with either prefix."""
+    """
+    Drop the views of the current movements models and every view named with either prefix, then
+    the views of the view sources they read.
+    """
     connection = connections[using]
     views, _tables = _views_and_tables(connection)
     names = {model._meta.db_table for model in movements_models()}
     prefixes = (MOVEMENTS_PREFIX, LEGACY_PREFIX)
     doomed = sorted(v for v in views if v in names or v.startswith(prefixes))
+    doomed += sorted(views & {model._meta.db_table for model in view_sources()} - set(doomed))
     with connection.cursor() as cursor:
         for name in doomed:
             cursor.execute(f"DROP VIEW {_quote(name)}")
     return doomed
 
 
+def _create_source_view(model, connection):
+    """Create the view of ``model`` in a savepoint, and leave it out when a table it reads is missing."""
+    try:
+        with transaction.atomic(using=connection.alias), connection.cursor() as cursor:  # pragma: no mutate
+            cursor.execute(source_view_sql(model, connection))
+            cursor.execute(f"SELECT * FROM {_quote(model._meta.db_table)} WHERE 1 = 0")
+    except DatabaseError:
+        pass
+
+
 def create_movement_views(using=DEFAULT_DB_ALIAS, verbosity=1, stdout=None):
     """
-    (Re)create the view of every movements model whose entity table exists in ``using``.
-    Return ``[(view name, present sources, missing sources)]``.
+    Drop and recreate the view sources, then the view of every movements model whose entity table
+    exists in ``using``. Return ``[(view name, present sources, missing sources)]``.
     """
     stdout = stdout or sys.stdout
     connection = connections[using]
+    drop_movement_views(using)
+    for model in view_sources():
+        if router.allow_migrate(using, model._meta.app_label, model_name=model._meta.model_name):
+            _create_source_view(model, connection)
     tables = _views_and_tables(connection)[1]
     created = []
     for movements_model in movements_models():
@@ -366,9 +404,8 @@ def create_movement_views(using=DEFAULT_DB_ALIAS, verbosity=1, stdout=None):
             continue
         if movements_model.movements_entity._meta.db_table not in tables:
             continue
-        present, missing = present_sources(movements_model, connection, tables)
+        present, missing = present_sources(movements_model, connection)
         with connection.cursor() as cursor:
-            cursor.execute(f"DROP VIEW IF EXISTS {_quote(meta.db_table)}")
             cursor.execute(build_movements_sql(movements_model, connection, present))
         created.append((meta.db_table, present, missing))
         if verbosity >= 2:

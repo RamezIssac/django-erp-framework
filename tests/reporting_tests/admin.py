@@ -20,6 +20,7 @@ from .models import (
     Journal,
     Order,
     OrderLine,
+    RushOrder,
 )
 
 
@@ -101,3 +102,4 @@ class SlugFreeOrderAdmin(GridAutosaveAdminMixin, EntityAdmin):
 
 
 erp_admin_site.register(Order, SlugFreeOrderAdmin)
+erp_admin_site.register(RushOrder)

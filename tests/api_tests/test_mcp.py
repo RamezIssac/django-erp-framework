@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import unittest
+from unittest import mock
 
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
@@ -10,8 +11,9 @@ from django.test import RequestFactory, TestCase, override_settings
 from django.utils import timezone
 from reversion.models import Version
 
-from erp_framework.admin.admin import changeform_saved
+from erp_framework.admin.admin import ChangeformResult, changeform_saved
 from erp_framework.api import erp_mcp_site
+from erp_framework.sites import erp_admin_site
 
 from . import admin as api_admin
 from .models import Customer, Item, Order, OrderLine
@@ -88,11 +90,10 @@ class ErpMcpTests(TestCase):
         self.assertFalse(err, out)
         self.assertEqual(Order.objects.get(pk=out["object"]["id"]).slug, "6")
 
-    def test_dry_run_validates_only(self):
+    def test_dry_run_validates_without_saving(self):
         out, err = self.call("create_object", {"model": "api_tests.order", "data": self.order_data(), "dry_run": True})
         self.assertFalse(err, out)
-        self.assertTrue(out["valid"])
-        self.assertNotIn("object", out)
+        self.assertEqual(out, {"dry_run": True, "valid": True, "note": out["note"]})
         self.assertEqual(api_admin.calls, [("whole_changeform_validation", True)])
         self.assertEqual(self.signals, [])
         self.assertFalse(Order.objects.exists())
@@ -114,6 +115,16 @@ class ErpMcpTests(TestCase):
             },
         )
         self.assertEqual(self.signals, [])
+
+    def test_dry_run_reports_form_errors(self):
+        out, err = self.call("create_object", {"model": "api_tests.order", "data": self.order_data(customer=None), "dry_run": True})
+        self.assertEqual((out["valid"], list(out["errors"]["fields"])), (False, ["customer"]))
+
+    def test_rejected_change_returns_no_object(self):
+        model_admin = erp_admin_site._registry[Order]
+        rejected = ChangeformResult(False, Order(), form=None)
+        with mock.patch.object(model_admin, "validate_changeform", return_value=rejected):
+            self.assertIsNone(model_admin.process_changeform(None, None, change=False).obj)
 
     def test_rejected_write_is_an_error(self):
         out, err = self.call("create_object", {"model": "api_tests.order", "data": self.order_data(notes="reject")})
