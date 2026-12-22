@@ -102,7 +102,8 @@ def _render_row(inline_admin_formset, inline_admin_form, index, colspan):
             for admin_field in line:
                 if admin_field.is_readonly:
                     name = admin_field.field["name"]
-                    cells.append(f'<td class="field-{name}"><p>{conditional_escape(admin_field.contents())}</p></td>')
+                    text = inline_admin_formset.opts.readonly_text(name, admin_field.contents())
+                    cells.append(f'<td class="field-{name}"><p>{conditional_escape(text)}</p></td>')
                     continue
                 bound = admin_field.field
                 if bound.field.widget.is_hidden:
