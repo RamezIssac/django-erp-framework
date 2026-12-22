@@ -48,7 +48,8 @@ class GridSaveBrowserTest(SeleniumTestCase, StaticLiveServerTestCase):
         self.journal = Journal.objects.create(data="journal 1", lastmod_user=self.user, date=now(), slug="j1")
         self.client.force_login(self.user)
         self.selenium.set_window_size(1400, 1000)
-        self.selenium.get(self.live_server_url + "/static/erp_framework/js/prepopulated_inline.js")
+        # A page that sets the CSRF cookie: its favicon request then carries it and mints no other.
+        self.selenium.get(self.live_server_url + reverse("erp_framework:login"))
         self.selenium.add_cookie({"name": "sessionid", "value": self.client.cookies["sessionid"].value})
 
     def wait_until(self, condition):
