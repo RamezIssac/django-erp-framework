@@ -689,6 +689,21 @@ class ReportGroupPagesTest(ReportMenuTestCase):
         self.assertEqual(len(page("#jazzy-navigation .dropdown-menu.show")), 1)
 
 
+@override_settings(ROOT_URLCONF="reporting_tests.urls_report_outside_site")
+class ReportOutsideTheSiteTest(ReportMenuTestCase):
+    """A project that mounts Django's admin next to the ERP site and serves a report at a URL of its own."""
+
+    def test_report_at_a_project_url_links_to_the_erp_admin_site(self):
+        """The page answers 200 and its breadcrumb and menu link to the ERP site, not to Django's admin."""
+        self.client.force_login(self.user)
+        response = self.client.get("/shop/balances/")
+        self.assertEqual(response.status_code, 200)
+        page = pq(response.content)
+        links = [item.get("href") for item in page(".breadcrumb .breadcrumb-item")]
+        self.assertEqual(links[:3], ["/", "/reports/", "/reports/client/"])
+        self.assertTrue(page("a.nav-link[href='/reports/']"))
+
+
 class ReportDescriptionTest(ReportMenuTestCase):
     """E17: a report's ``report_description`` shows under the page title and on menu hover."""
 

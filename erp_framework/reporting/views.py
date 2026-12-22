@@ -49,6 +49,12 @@ class ReportView(ReportViewBase):
         if entity is not None:
             cls.base_model = entity
 
+    def setup(self, request, *args, **kwargs):
+        """Serve a report at a URL outside the admin sites on its own site: ``admin:`` URLs resolve there."""
+        if not hasattr(request, "current_app"):
+            request.current_app = self.admin_site_name
+        super().setup(request, *args, **kwargs)
+
     def get_base_template(self):
         """
         Returns the base template for the report.
