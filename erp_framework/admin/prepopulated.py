@@ -501,24 +501,13 @@ class HeaderLookupAdminMixin:
 
 class GridAutosaveAdminMixin:
     """
-    ``ModelAdmin`` mixin: per-row autosave endpoint for prepopulated inlines
-    declared with ``autosave = True``.
-
-    The browser POSTs one row (its inputs, named as in the page formset) to
-    ``grid-autosave/`` with ``_prefix`` (formset prefix), ``_row`` (row prefix,
-    e.g. ``items-12``) and ``_object_id`` (empty on the add page).
-
-    * On the add page the parent is created from the posted main form (as
-      "Save" would). If its unique header already exists (e.g. same date and
-      shift, see ``HeaderLookupAdminMixin.header_lookup_fields``), that
-      document is used instead.
-    * The row is matched to its saved item by (parent, prepopulation entity),
-      so it is created once and updated afterwards, never duplicated.
-    * The row goes through a one-form formset and ``self.save_formset()``, so
-      validation and the admin's save hooks run exactly as on a full save.
-
-    JSON response: ``{ok, objectId, changeUrl, created, pk, values}`` or
-    ``{ok: false, errors}`` with HTTP 400.
+    Per-row autosave endpoint for prepopulated inlines with ``autosave = True``: the browser POSTs one row to
+    ``grid-autosave/`` with ``_prefix``, ``_row`` and ``_object_id`` (empty on the add page).
+    On the add page the parent is created from the posted main form, or is the saved document with the same
+    ``header_lookup_fields``; the row is matched to its saved item by parent and entity and saved through
+    ``self.save_formset()``, with the admin's save hooks.
+    The response is ``{ok, objectId, slug, changeUrl, created, pk, values}`` (``slug`` when the document has one)
+    or ``{ok: false, errors}`` with HTTP 400.
     """
 
     def _grid_autosave_url_name(self):
@@ -681,6 +670,7 @@ class GridAutosaveAdminMixin:
             {
                 "ok": True,
                 "objectId": str(obj.pk),
+                **({"slug": obj.slug} if hasattr(obj, "slug") else {}),
                 "changeUrl": reverse(
                     f"{self.admin_site.name}:{opts.app_label}_{opts.model_name}_change", args=(obj.pk,)
                 ),

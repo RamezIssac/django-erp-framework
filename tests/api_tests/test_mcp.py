@@ -80,6 +80,14 @@ class ErpMcpTests(TestCase):
         self.assertEqual(order.owner, self.user)
         self.assertEqual(Version.objects.get_for_object(order).count(), 1)
 
+    def test_create_without_a_number_gets_the_next_one(self):
+        self.call("create_object", {"model": "api_tests.order", "data": self.order_data(slug="5")})
+        data = self.order_data()
+        del data["slug"]
+        out, err = self.call("create_object", {"model": "api_tests.order", "data": data})
+        self.assertFalse(err, out)
+        self.assertEqual(Order.objects.get(pk=out["object"]["id"]).slug, "6")
+
     def test_dry_run_validates_only(self):
         out, err = self.call("create_object", {"model": "api_tests.order", "data": self.order_data(), "dry_run": True})
         self.assertFalse(err, out)

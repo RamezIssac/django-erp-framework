@@ -3,7 +3,7 @@ import logging
 from collections import defaultdict
 
 from django.contrib.auth import get_user_model
-from django.db import models
+from django.db import models, router, transaction
 from django.urls import reverse, NoReverseMatch
 from django.utils.timezone import now
 from django.utils.translation import gettext_lazy as _
@@ -256,12 +256,16 @@ class TransactionModel(EntityModel):
         :return:
         """
 
-        from erp_framework.base.helpers import get_next_serial
+        from erp_framework.base.helpers import get_next_serial, lock_serial
 
         self.type = self.get_doc_type()
-        if not self.slug:
-            self.slug = get_next_serial(self.__class__)
-        super().save(*args, **kwargs)
+        if self.slug:
+            super().save(*args, **kwargs)
+            return
+        with transaction.atomic(using=kwargs.get("using") or router.db_for_write(type(self), instance=self)):  # pragma: no mutate
+            lock_serial(type(self))
+            self.slug = get_next_serial(type(self))
+            super().save(*args, **kwargs)  # pragma: no mutate
 
     @property
     def name(self):

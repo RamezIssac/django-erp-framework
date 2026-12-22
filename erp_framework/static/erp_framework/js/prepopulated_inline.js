@@ -698,6 +698,9 @@
       g.setAttribute("data-erp-object-id", data.objectId);
       if (g.__erpGrid && g.__erpGrid.autosave) g.__erpGrid.objectId = data.objectId;
     });
+    // The document may have got the next free number (EntityAdmin.save_model): the page Save posts it.
+    var number = this.form && this.form.elements.namedItem("slug");
+    if (number && data.slug != null) number.value = data.slug;
     if (data.changeUrl) {
       if (this.form) this.form.setAttribute("action", data.changeUrl);
       try {

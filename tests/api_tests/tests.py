@@ -2,11 +2,15 @@
 
 import datetime
 import json
+import unittest
 from decimal import Decimal
 
+from concurrency import run_at_once, slow_commits
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.db import connection
+from django.test import Client as HttpClient
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from reversion.models import Version
 
@@ -168,8 +172,6 @@ class ErpApiTests(TestCase):
         self.assertEqual(len(detail["inlines"]["lines"]), 2)
 
     def test_token_auth_against_erp_site(self):
-        from django.test import Client as HttpClient
-
         from admin_api_mcp.models import ApiToken
 
         _, raw = ApiToken.objects.create_token(self.user, "ci")
@@ -190,3 +192,43 @@ class ErpApiTests(TestCase):
         self.assertEqual(status, 200)
         models = {m["model"] for app in body["apps"] for m in app["models"]}
         self.assertTrue({"customer", "item", "order"} <= models)
+
+    # ---------------------------------------------------------------------------------------
+    def test_create_without_a_number_gets_the_next_one(self):
+        self.create_order(slug="5")
+        status, body = self.api("post", LIST, {"date": "2025-03-01T10:00:00+00:00", "customer": self.customer.pk})
+        self.assertEqual(status, 201, body)
+        self.assertEqual(Order.objects.get(pk=body["pk"]).slug, "6")
+
+    def test_create_with_an_existing_number_keeps_it(self):
+        self.create_order(slug="5")
+        status, body = self.create_order(slug="5")
+        self.assertEqual(status, 201, body)
+        self.assertEqual(Order.objects.filter(slug="5").count(), 2)
+
+    def test_patch_logs_no_number_change(self):
+        _, body = self.create_order()
+        self.api("patch", f"{LIST}{body['pk']}/", {"notes": "rush"})
+        entry = LogEntry.objects.get(object_id=str(body["pk"]), action_flag=CHANGE)
+        self.assertEqual(entry.get_change_message(), "Changed Notes.")
+
+
+@unittest.skipUnless(connection.vendor == "postgresql", "two saves at the same moment need PostgreSQL")
+@override_settings(ROOT_URLCONF="api_tests.urls", USE_TZ=True)
+class ErpApiConcurrencyTests(TransactionTestCase):
+    """Two API creates without a number at the same moment, each in its own transaction."""
+
+    available_apps = None  # the admin site lists the models of every test app
+
+    def test_two_creates_without_a_number_at_the_same_moment(self):
+        user = get_user_model().objects.create_superuser("root", "r@x.io", "pw")
+        stamp = {"owner": user, "lastmod_user": user, "lastmod": timezone.now()}
+        customer = Customer.objects.create(name="Ahmed", slug="c1", **stamp)
+        payload = json.dumps({"date": "2025-03-01T10:00:00+00:00", "customer": customer.pk})
+        clients = [HttpClient(), HttpClient()]
+        for client in clients:
+            client.force_login(user)
+        jobs = [lambda c=c: c.post(LIST, data=payload, content_type="application/json").status_code for c in clients]
+        with slow_commits(Order):
+            self.assertEqual(run_at_once(*jobs), [201, 201])
+        self.assertEqual(sorted(Order.objects.values_list("slug", flat=True)), ["1", "2"])

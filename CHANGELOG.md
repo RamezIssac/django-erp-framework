@@ -47,6 +47,7 @@ All notable changes to this project are/will be documented in this file.
 - django-jazzy-tabler as a package requirement. It stays in `install_requires` for 1.9 and is removed in 1.10. A project on that theme installs `django-erp-framework[jazzy-tabler]`.
 
 ### Fixed
+- Two documents of one type no longer get the same number. The add page suggests the next number and `EntityAdmin.save_model` checks it again at save: a number left as suggested that another save took meanwhile gets the next free one, named in a message ("Number 1965 was already taken: this Sale got number 1966."). Save as new does the same with the copied number. A number typed by hand is kept as typed. On PostgreSQL the numbering of a document type is locked until the save commits (`erp_framework.base.helpers.lock_serial`), and `TransactionModel.save` numbers a blank `slug` under the same lock: two saves at the same moment get two numbers. API and MCP adds no longer default `slug` to the suggested number; a document created without one is numbered at save. The grid autosave response carries the document's `slug` and the add page shows it.
 - A report URL of no registered report answers 404; it raised `NotRegistered` and answered 500, and the debug page listed every report code.
 - `report_registry.unregister(report_class, erp_admin_sites_names=None)` removes the report from the given admin sites (default: every site); it raised `AttributeError` on `report_class.namespace`.
 - The sidebar shows the "Reports" heading only to a user with a report (jazzy-tabler and jazzmin integrations).
