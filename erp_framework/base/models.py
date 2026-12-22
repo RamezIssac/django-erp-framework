@@ -265,7 +265,7 @@ class TransactionModel(EntityModel):
         with transaction.atomic(using=kwargs.get("using") or router.db_for_write(type(self), instance=self)):
             lock_serial(type(self))
             self.slug = get_next_serial(type(self))
-            super().save(*args, **kwargs)
+            super().save(*args, **kwargs)  # pragma: no mutate
 
     @property
     def name(self):

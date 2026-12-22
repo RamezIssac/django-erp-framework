@@ -1,17 +1,22 @@
 """A document number the user left as suggested never repeats; a typed one is kept as typed."""
 
 import unittest
+from unittest import mock
 
 from concurrency import run_at_once, slow_commits
 from django.contrib.auth.models import User
-from django.contrib.messages import get_messages
+from django.contrib.messages import WARNING, get_messages
+from django.contrib.messages.storage.cookie import CookieStorage
 from django.db import connection
 from django.test import Client as HttpClient
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import RequestFactory, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils.timezone import now
 from pyquery import PyQuery
 
+from erp_framework.sites import erp_admin_site
+
+from .admin import SimpleSalesAdmin
 from .models import Client, Journal, Product, SimpleSales
 
 ADD = "erp_framework:reporting_tests_simplesales_add"
@@ -76,8 +81,8 @@ class DocNumberTests(DocNumberMixin, TestCase):
         self.assertEqual(response.status_code, 302)
 
         self.assertEqual(sorted(SimpleSales.objects.values_list("slug", flat=True)), ["1", "2", "3"])
-        messages = [str(m) for m in get_messages(response.wsgi_request)]
-        self.assertIn("Number 2 was already taken: this Sale got number 3.", messages)
+        levels = {str(m): m.level for m in get_messages(response.wsgi_request)}
+        self.assertEqual(levels["Number 2 was already taken: this Sale got number 3."], WARNING)
 
     def test_suggested_number_still_free_is_kept(self):
         numbers = self.number_inputs(self.client)
@@ -109,6 +114,33 @@ class DocNumberTests(DocNumberMixin, TestCase):
         self.assertEqual(self.client.post(url, self.sale_post(numbers)).status_code, 302)
         sale.refresh_from_db()
         self.assertEqual(sale.slug, "1")
+
+    def test_number_set_by_pre_save_without_the_field_is_kept(self):
+        def pre_save(admin, form, formsets, change):
+            """Set an existing number, as a project hook might."""
+            form.instance.slug = "1"
+
+        fields = [("date",), "client", "product", "quantity", "price", "value"]
+        with mock.patch.object(SimpleSalesAdmin, "fields", fields), mock.patch.object(SimpleSalesAdmin, "pre_save", pre_save):
+            self.assertEqual(self.client.post(reverse(ADD), self.sale_post({})).status_code, 302)
+        self.assertEqual(SimpleSales.objects.filter(slug="1").count(), 2)
+
+    def test_response_add_passes_post_url_continue_on(self):
+        sale = SimpleSales.objects.get(slug="1")
+        sale._replaced_serial = "0"
+        request = RequestFactory().post("/", {"_continue": "1"})
+        request.user = self.user
+        request._messages = CookieStorage(request)
+        response = erp_admin_site._registry[SimpleSales].response_add(request, sale, post_url_continue="/next/")
+        self.assertEqual(response.url, "/next/")
+
+    def test_page_without_the_api_middleware_suggests_a_number(self):
+        request = RequestFactory().get("/")
+        request.user = self.user
+        admin = erp_admin_site._registry[SimpleSales]
+        field = admin.formfield_for_dbfield(SimpleSales._meta.get_field("slug"), request)
+        self.assertEqual(field.initial(), 2)
+        self.assertTrue(field.show_hidden_initial)
 
     def test_grid_autosave_numbers_a_new_sheet_like_the_save(self):
         Journal.objects.create(data="first", lastmod_user=self.user, date=now(), slug="7")
