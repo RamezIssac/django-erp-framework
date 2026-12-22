@@ -5,6 +5,7 @@ import json
 from decimal import Decimal
 from unittest.mock import patch
 
+from django import forms
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -12,7 +13,7 @@ from django.urls import reverse
 from django.utils import translation
 from pyquery import PyQuery as pq
 
-from erp_framework.admin.prepopulated import trim_zeros
+from erp_framework.admin.prepopulated import trim_zeros, trim_zeros_widget
 from erp_framework.admin.templatetags.erp_grid import render_bound_field
 
 from .admin import JournalItemInline
@@ -47,6 +48,16 @@ class TrimZerosTest(SimpleTestCase):
     def test_other_separator(self):
         self.assertEqual(trim_zeros("1.165,500", ","), "1.165,5")
         self.assertEqual(trim_zeros("1.165", ","), "1.165")
+
+    def test_widget_trims_in_its_own_format(self):
+        """A localized widget trims after the active language's separator; a plain one after the point."""
+        widget = trim_zeros_widget(forms.TextInput)()
+        with translation.override("ar"):
+            self.assertEqual(widget.format_value(Decimal("1.50")), "1.5")
+            self.assertEqual(widget.format_value("1,50"), "1,50")
+            self.assertIsNone(widget.format_value(None))
+            widget.is_localized = True
+            self.assertEqual(widget.format_value(Decimal("1.50")), "1,5")
 
 
 def editable_value(trim):
@@ -110,6 +121,12 @@ class SheetTrimZerosTest(TestCase):
     def test_on_trims_the_cell_and_keeps_its_original(self):
         self.option(True)
         self.assertEqual(self.value_inputs(), ("165", "165.00"))
+
+    def test_only_number_cells_take_the_number_input(self):
+        self.option(True)
+        page = pq(self.client.get(self.change_url).content)
+        self.assertEqual(page(f'input[name="{PREFIX}-0-value"]').attr("inputmode"), "decimal")
+        self.assertIsNone(page(f'input[name="{PREFIX}-0-data"]').attr("inputmode"))
 
     def test_grid_config_carries_the_option(self):
         for trim in (False, True):
