@@ -47,11 +47,15 @@ Spreadsheet behaviour
   A footer note under the sheet lists these shortcuts (``show_shortcuts_footer``).
   Numeric inputs are rendered as ``inputmode="decimal"`` text inputs, so arrow
   keys and the mouse wheel never alter values.
+* ``trim_trailing_zeros = True`` shows numbers without the zeros after the
+  decimal point (165.000 reads 165, 4.30 reads 4.3): loaded cells, computed
+  cells and totals. Cell originals, saves and computations keep the full value.
 * ``autosave = True`` saves a row when one of its cells is committed (blur /
   change) through ``GridAutosaveAdminMixin``'s endpoint (requires that mixin
   on the parent ``ModelAdmin``). See ``GridAutosaveAdminMixin``.
 """
 
+import functools
 import json
 from urllib.parse import urlencode
 
@@ -64,6 +68,7 @@ from django.http import Http404, HttpResponse, HttpResponseNotAllowed, JsonRespo
 from django.urls import NoReverseMatch, path, reverse
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.formats import get_format
 from django.utils.text import capfirst
 from django.utils.translation import gettext
 
@@ -100,6 +105,31 @@ class ReadOnlyEntityWidget(forms.Widget):
             value,
             attrs.get("id", ""),
         )
+
+
+def trim_zeros(text, separator="."):
+    """``text`` without the zeros after its decimal ``separator``: "165.000" reads "165", "4.30" reads "4.3"."""
+    if separator not in text:
+        return text
+    text = text.rstrip("0").rstrip(separator)
+    return "0" if text == "-0" else text
+
+
+class TrimZerosWidgetMixin:
+    """Numeric input showing its value without trailing zeros (``trim_trailing_zeros``)."""
+
+    def format_value(self, value):
+        """The widget's own text for ``value``, trimmed."""
+        text = super().format_value(value)
+        if text is None:
+            return text
+        return trim_zeros(str(text), get_format("DECIMAL_SEPARATOR") if self.is_localized else ".")
+
+
+@functools.cache
+def trim_zeros_widget(widget_class):
+    """``widget_class`` with ``TrimZerosWidgetMixin`` mixed in."""
+    return type(widget_class.__name__, (TrimZerosWidgetMixin, widget_class), {})
 
 
 def lock_document(document):
@@ -160,6 +190,8 @@ class PrepopulatedInlineMixin:
     fast_rendering = True
     #: Render numeric inputs as ``inputmode="decimal"`` text inputs.
     numeric_text_inputs = True
+    #: Show numbers without the zeros after the decimal point (display only).
+    trim_trailing_zeros = False
     #: Save a row as soon as one of its cells is committed (blur/change).
     #: Requires ``GridAutosaveAdminMixin`` on the parent ``ModelAdmin``.
     autosave = False
@@ -322,7 +354,10 @@ class PrepopulatedInlineMixin:
             formfield.show_hidden_initial = True
 
         widget = formfield.widget
-        if self.numeric_text_inputs and getattr(widget, "input_type", None) == "number":
+        is_number = getattr(widget, "input_type", None) == "number"
+        if self.trim_trailing_zeros and is_number:
+            widget.__class__ = trim_zeros_widget(type(widget))
+        if self.numeric_text_inputs and is_number:
             # Text + inputmode: no spinners, and arrows/wheel never change values.
             widget.input_type = "text"
             widget.attrs.pop("step", None)
@@ -343,6 +378,12 @@ class PrepopulatedInlineMixin:
         if isinstance(field, (models.IntegerField,)):
             return 0
         return None
+
+    def readonly_text(self, name, text):
+        """A read-only cell's ``text``, trimmed when ``name`` is a number field and ``trim_trailing_zeros`` is on."""
+        if not self.trim_trailing_zeros or self._decimals(name) is None:
+            return text
+        return trim_zeros(text, get_format("DECIMAL_SEPARATOR"))
 
     def _label(self, name):
         try:
@@ -380,6 +421,7 @@ class PrepopulatedInlineMixin:
             "summaries": [{"label": label, "expr": expr} for label, expr in self.total_summaries],
             "decimals": {name: self._decimals(name) for name in names},
             "enterAsTab": self.enter_as_tab,
+            "trimZeros": self.trim_trailing_zeros,
         }
         if self.autosave:
             config["autosave"] = {

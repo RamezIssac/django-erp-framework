@@ -27,6 +27,12 @@ tr.form-row.erp-row-active > td {
     font-variant-numeric: tabular-nums;
     -moz-appearance: textfield;
     appearance: textfield;
+    direction: ltr; /* the minus stays in front in a right-to-left page */
+}
+
+.erp-grid td input[type=number]:dir(rtl),
+.erp-grid td input.erp-num:dir(rtl) {
+    text-align: left;
 }
 
 .erp-grid td input[type=number]::-webkit-outer-spin-button,
@@ -166,4 +172,6 @@ tr.form-row.erp-row-error > td {
 .erp-grid-total-value {
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+    direction: ltr;
+    unicode-bidi: isolate;
 }
