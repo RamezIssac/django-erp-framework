@@ -802,8 +802,8 @@
       if (!original && self.computedNames.indexOf(name) === -1) return;
       var value = values[name] === null ? "" : String(values[name]);
       var shown = self.shown(input);
-      var asDrawn = !original || input.value === shown(original.value);
-      var asSent = self.config.trimZeros && isNumeric(input) && sent && input.value === sent[sent._row + "-" + name];
+      var asDrawn = !original || input.value === original.value;
+      var asSent = self.config.trimZeros && isNumeric(input) && input.value === sent[sent._row + "-" + name];
       if (original) original.value = value;
       value = shown(value);
       if ((asDrawn || asSent) && input.type !== "checkbox" && document.activeElement !== input && input.value !== value) {
@@ -860,7 +860,7 @@
     });
   }
 
-  window.erpPrepopulatedGrid = { init: init, compile: compile, trimZeros: trimZeros, Grid: Grid };
+  window.erpPrepopulatedGrid = { init: init, compile: compile, Grid: Grid };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);

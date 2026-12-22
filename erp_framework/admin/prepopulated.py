@@ -66,9 +66,9 @@ from django.db import IntegrityError, models, transaction
 from django.forms.models import _get_foreign_key
 from django.http import Http404, HttpResponse, HttpResponseNotAllowed, JsonResponse, QueryDict
 from django.urls import NoReverseMatch, path, reverse
+from django.utils.formats import get_format
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
-from django.utils.formats import get_format
 from django.utils.text import capfirst
 from django.utils.translation import gettext
 
