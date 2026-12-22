@@ -18,6 +18,8 @@ from .models import (
     InvoiceLine,
     JournalItem,
     Journal,
+    Order,
+    OrderLine,
     RushOrder,
 )
 
@@ -81,3 +83,25 @@ erp_admin_site.register(Journal, MovementPrepopulatedAdmin)
 
 
 erp_admin_site.register(RushOrder)
+
+
+class OrderLineInline(PrepopulatedInlineMixin, TransactionItemAdmin):
+    model = OrderLine
+    fields = ("product", "quantity")
+    prepopulation_field = "product"
+    prepopulation_queryset = Product.objects.order_by("pk")
+    autosave = True
+
+
+class SlugFreeOrderAdmin(GridAutosaveAdminMixin, EntityAdmin):
+    """A sheet whose document has no ``slug`` field."""
+
+    fields = ("date_placed", "client")
+    list_display = ("id", "client")
+    list_display_links = ("id",)
+    search_fields = ()
+    date_hierarchy = None
+    inlines = [OrderLineInline]
+
+
+erp_admin_site.register(Order, SlugFreeOrderAdmin)
