@@ -10,7 +10,7 @@
 {% endblock %}
 
 {% block nav-global %}{% endblock %}
-{% block extrahead %}{{ block.super }}{% include "erp_framework/includes/save_shortcuts.html" %}{% endblock %}
+{% block extrahead %}{{ block.super }}{% include "erp_framework/includes/save_shortcuts.html" %}{% include "erp_framework/includes/link_preview.html" %}{% endblock %}
 {% block extrastyle %}
     <link href="{% static "erp_framework/css/animate.min.css" %}" rel="stylesheet" type="text/css">
 

@@ -6,9 +6,10 @@ from typing import Any
 from django.apps import apps
 from django.contrib.admin import AdminSite
 from django.contrib.admin.sites import NotRegistered
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import render
 from django.template.response import TemplateResponse
+from django.templatetags.static import static
 from django.urls import re_path as url, include
 from django.utils.translation import gettext_lazy as _
 
@@ -55,6 +56,7 @@ class ERPFrameworkAdminSiteBase(AdminSite):
         settings_update = [
             url(r"^manifest/$", self.manifest_view, name="manifest"),
             url(r"^sw.js$", self.service_worker_view, name="service-worker"),
+            url(r"^favicon\.ico$", self.favicon_view, name="favicon"),
         ]
 
         urlpatterns = [
@@ -105,6 +107,13 @@ class ERPFrameworkAdminSiteBase(AdminSite):
             "report_group": group,
         }
         return TemplateResponse(request, "erp_framework/report_groups.html", context)
+
+    def favicon_view(self, request):
+        """Redirect to the project's tab icon (the theme's ``site_icon``, else ``site_logo``); without one, answer as an unknown path."""
+        icon = app_settings.get_theme_image("site_icon", "site_logo")
+        if not icon:
+            return self.admin_view(self.catch_all_view)(request, "favicon.ico")
+        return HttpResponseRedirect(static(icon))
 
     def service_worker_view(self, request):
         return render(

@@ -1,0 +1,30 @@
+{% load i18n erp_site %}{% get_current_language as LANGUAGE_CODE %}{% get_current_language_bidi as LANGUAGE_BIDI %}{% get_erp_admin_site as erp_site %}{% url erp_site.name|add:":index" as home_url %}<!DOCTYPE html>
+{# The 403, 404, 500 and expired form pages. The 500 page renders it with no request and no context: inline style, no query. #}
+<html lang="{{ LANGUAGE_CODE }}" dir="{% if LANGUAGE_BIDI %}rtl{% else %}ltr{% endif %}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ heading }} | {{ erp_site.site_title }}</title>
+    <style>
+        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+               font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background: #f6f8fb; color: #1d273b; }
+        main { max-width: 32rem; margin: 1rem; padding: 2rem 2.5rem; text-align: center; background: #fff;
+               border: 1px solid #e6e7e9; border-radius: 8px; }
+        .site { margin: 0 0 1.5rem; font-weight: 600; }
+        .code { margin: 0; font-size: 3rem; font-weight: 300; color: #9aa0ac; }
+        h1 { margin: .25rem 0 .75rem; font-size: 1.4rem; }
+        .message { margin: 0 0 1.75rem; color: #49566c; line-height: 1.6; }
+        .home { display: inline-block; padding: .55rem 1.25rem; border-radius: 4px; background: #066fd1;
+                color: #fff; text-decoration: none; }
+    </style>
+</head>
+<body>
+<main>
+    <p class="site">{{ erp_site.site_header }}</p>
+    <p class="code">{{ code }}</p>
+    <h1>{{ heading }}</h1>
+    <p class="message">{{ message }}</p>
+    <a class="home" href="{{ home_url|default:"/" }}">{% translate "Go to the home page" %}</a>
+</main>
+</body>
+</html>

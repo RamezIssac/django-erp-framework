@@ -38,7 +38,9 @@ The ERP admin site's ``site_title`` and ``site_header``. It shows in:
 
 * the browser tab of the framework pages (``<page title> | <site_name>``), print pages included;
 * the page header (``site_header``);
-* the company line of a printed report.
+* the company line of a printed report;
+* the user guide's browser tab (``<page title> | <guide title> | <site_name>``);
+* the error pages and the link preview (:ref:`error_pages`).
 
 The theme has its own ``site_title``, ``site_header`` and ``site_brand`` settings.
 Left empty, they take the values of an admin site: django-jazzy-tabler reads the site that serves the page, else the

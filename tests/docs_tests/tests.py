@@ -619,7 +619,7 @@ class WhatsNewTest(TestCase):
         from pyquery import PyQuery as pq
 
         self.assertEqual(reverse("erp_docs:whats_new"), "/docs/whats-new/")
-        self.assertEqual(pq(self.get_whats_new(self.staff))("title").text(), "What's new | User guide")
+        self.assertEqual(pq(self.get_whats_new(self.staff))("title").text(), "What's new | User guide | ERP Framework System")
 
     def test_newest_version_first_then_subdirectories(self):
         content = self.get_whats_new(self.staff)

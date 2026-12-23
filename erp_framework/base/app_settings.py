@@ -170,6 +170,12 @@ def get_setting(name, default=()):
     return getattr(settings, "ERP_FRAMEWORK_SETTINGS", {}).get(name, default)
 
 
+def get_theme_image(*names):
+    """Return the first of the theme settings ``names`` the project set (``JAZZY_SETTINGS``, else ``JAZZMIN_SETTINGS``), else ``""``."""
+    theme = getattr(settings, "JAZZY_SETTINGS", getattr(settings, "JAZZMIN_SETTINGS", {}))
+    return next(filter(None, map(theme.get, names)), "")
+
+
 def get_report_form_widgets():
     """Return the report form widget settings: each widget's project keys over its defaults, read on each call."""
     user = get_setting("report_form_widgets", {})

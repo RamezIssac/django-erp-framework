@@ -498,3 +498,39 @@ msgstr "لا توجد تقارير متاحة."
 #, python-format
 msgid "Number %(taken)s was already taken: this %(name)s got number %(number)s."
 msgstr "الرقم %(taken)s مستخدم بالفعل: حصل هذا المستند (%(name)s) على الرقم %(number)s."
+
+#: admin/templates/erp_framework/error_page.html
+msgid "Go to the home page"
+msgstr "الذهاب إلى الصفحة الرئيسية"
+
+#: admin/templates/403.html
+msgid "Access denied"
+msgstr "غير مسموح"
+
+#: admin/templates/403.html
+msgid "You do not have permission to open this page."
+msgstr "ليس لديك صلاحية لفتح هذه الصفحة."
+
+#: admin/templates/403_csrf.html
+msgid "Page expired"
+msgstr "انتهت صلاحية الصفحة"
+
+#: admin/templates/403_csrf.html
+msgid "The form expired: open the page again and send it once more."
+msgstr "انتهت صلاحية النموذج: افتح الصفحة من جديد وأرسله مرة أخرى."
+
+#: admin/templates/404.html
+msgid "Page not found"
+msgstr "الصفحة غير موجودة"
+
+#: admin/templates/404.html
+msgid "This page does not exist: check the link."
+msgstr "هذه الصفحة غير موجودة: راجع الرابط."
+
+#: admin/templates/500.html
+msgid "Server error"
+msgstr "خطأ في الخادم"
+
+#: admin/templates/500.html
+msgid "Something went wrong on the server: try again in a little while."
+msgstr "حدث خطأ في الخادم: حاول مرة أخرى بعد قليل."

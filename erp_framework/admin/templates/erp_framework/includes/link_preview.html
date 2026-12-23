@@ -1,0 +1,6 @@
+{% load erp_site %}{% get_erp_admin_site as erp_site %}{% url erp_site.name|add:":index" as index_url %}{% link_preview_image as preview_image %}
+{# Link preview tags; the login page carries them too: a chat app's crawler has no session and lands there. #}
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ erp_site.site_title }}">
+<meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ index_url }}">
+{% if preview_image %}<meta property="og:image" content="{{ preview_image }}">{% endif %}

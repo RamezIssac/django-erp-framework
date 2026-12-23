@@ -36,6 +36,7 @@ class ReportPrint(PrintHTMLExport):
         rows = ReportGenerator.columns_to_rows(self.report_data["data"])
         context = {
             "company": erp_admin_site.site_header,
+            "site_title": erp_admin_site.site_title,
             "report_title": self.report_title,
             "period": self.report_data["metadata"]["date_window"]["label"],
             "filters": self.get_filters(),
