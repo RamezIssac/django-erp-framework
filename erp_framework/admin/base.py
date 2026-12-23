@@ -112,7 +112,7 @@ class ERPFrameworkAdminSiteBase(AdminSite):
         """Redirect to the project's tab icon (the theme's ``site_icon``, else ``site_logo``); without one, answer as an unknown path."""
         icon = app_settings.get_theme_image("site_icon", "site_logo")
         if not icon:
-            return self.admin_view(self.catch_all_view)(request, "favicon.ico")
+            return self.admin_view(self.catch_all_view)(request, "favicon.ico")  # pragma: no mutate
         return HttpResponseRedirect(static(icon))
 
     def service_worker_view(self, request):

@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils import translation
 from pyquery import PyQuery as pq
 
+from erp_framework.base import app_settings
 from erp_framework.sites import erp_admin_site
 
 SITE_NAME = "Cedar Trading"
@@ -208,6 +209,10 @@ class TabIconTest(TestCase):
         """With both theme settings in the project, ``JAZZY_SETTINGS`` names the icon."""
         with self.settings(JAZZY_SETTINGS={"site_icon": "img/jazzy.png"}, JAZZMIN_SETTINGS={"site_icon": "img/jazzmin.png"}):
             self.assertRedirects(self.client.get("/favicon.ico"), "/static/img/jazzy.png", fetch_redirect_response=False)
+
+    def test_no_theme_image_is_an_empty_string(self):
+        """``get_theme_image`` returns ``""`` when the project sets none of the names."""
+        self.assertEqual(app_settings.get_theme_image("site_icon", "site_logo"), "")
 
     def test_without_an_icon_answers_as_an_unknown_path(self):
         """No icon: the login redirect of any unknown path for a visitor, 404 for a signed-in user."""
