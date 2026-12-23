@@ -26,10 +26,10 @@ class SiteNameTest(TestCase):
         cls.client1 = Client.objects.create(name="Client 1", owner=cls.admin)
 
     def setUp(self):
-        """Install the theme, name the ERP site, write a one-page guide and log in."""
+        """Install the theme, name the ERP site, write a guide of one page and no home page, and log in."""
         guide = tempfile.TemporaryDirectory()
         self.addCleanup(guide.cleanup)
-        Path(guide.name, "index.md").write_text("# Welcome", encoding="utf-8")
+        Path(guide.name, "start.md").write_text("# Welcome", encoding="utf-8")
         for context in (
             self.settings(INSTALLED_APPS=theme_apps("jazzy_tabler"), ERP_DOCS_SOURCE_DIRS=[guide.name]),
             mock.patch.multiple(erp_admin_site, site_title=SITE_NAME, site_header=SITE_NAME),
@@ -64,9 +64,12 @@ class SiteNameTest(TestCase):
                 self.assertNamed(self.client.get(url), ".navbar-brand span.d-lg-inline")
 
     def test_guide(self):
-        """A guide page's tab ends with the site's name; its chrome keeps the guide's own title."""
-        page = pq(self.client.get(reverse("erp_docs:index")).content)
-        self.assertEqual(page("title").text(), f"Welcome | User guide | {SITE_NAME}")
+        """The tabs of the guide's page list and of a guide page end with the site's name."""
+        for url, title in (
+            (reverse("erp_docs:index"), f"User guide | {SITE_NAME}"),
+            (reverse("erp_docs:page", args=["start"]), f"Welcome | User guide | {SITE_NAME}"),
+        ):
+            self.assertEqual(pq(self.client.get(url).content)("title").text(), title)
 
     def test_print_page(self):
         """A report's print page: tab title and company line."""
