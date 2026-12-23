@@ -1,4 +1,5 @@
 """The ``<title>`` of print pages and of an entity's add, change and view-only pages, per theme and language."""
+import importlib.util
 from unittest import mock
 
 from django.conf import settings
@@ -14,6 +15,7 @@ from erp_framework.reporting.printing import HTMLPrintingClass
 from .models import Client
 
 User = get_user_model()
+HAS_JAZZMIN = importlib.util.find_spec("jazzmin") is not None
 
 THEMES = {
     "jazzy_tabler": ["erp_framework.admin.jazzy_tabler_integration"],
@@ -50,10 +52,11 @@ class PageTitleTest(TestCase):
         """Call ``check(theme, language)`` with the theme installed and the language active."""
         for theme in THEMES:
             for language in VERBS:
-                with self.subTest(theme=theme, language=language), self.settings(
-                    INSTALLED_APPS=theme_apps(theme)
-                ), translation.override(language):
-                    check(theme, language)
+                with self.subTest(theme=theme, language=language):
+                    if theme == "jazzmin" and not HAS_JAZZMIN:
+                        self.skipTest("needs django-jazzmin")
+                    with self.settings(INSTALLED_APPS=theme_apps(theme)), translation.override(language):
+                        check(theme, language)
 
     def render_print(self, response, report_view=None, extra_context=None):
         """Render a print page through ``erp_framework/base_site.html``."""
