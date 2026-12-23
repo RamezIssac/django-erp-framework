@@ -1,0 +1,99 @@
+"""The ``<title>`` of print pages and of an entity's add, change and view-only pages, per theme and language."""
+from unittest import mock
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.test import RequestFactory, TestCase, override_settings
+from django.urls import reverse
+from django.utils import translation
+from pyquery import PyQuery as pq
+
+from erp_framework.reporting.printing import HTMLPrintingClass
+
+from .models import Client
+
+User = get_user_model()
+
+THEMES = {
+    "jazzy_tabler": ["erp_framework.admin.jazzy_tabler_integration"],
+    "jazzmin": ["erp_framework.admin.jazzmin_integration", "jazzmin"],
+}
+# Arabic for Django's "Add %s", "Change %s" and "View %s".
+VERBS = {"en": ("Add", "Change", "View"), "ar": ("إضافة", "تعديل", "عرض")}
+
+
+def theme_apps(theme):
+    """The suite's INSTALLED_APPS with ``theme``'s integration first; jazzmin replaces jazzy_tabler."""
+    remove = {"jazzy_tabler"} if theme == "jazzmin" else set()
+    return [*THEMES[theme], *(app for app in settings.INSTALLED_APPS if app not in remove)]
+
+
+def page_title(response):
+    """The rendered ``<title>`` text."""
+    return pq(response.content)("title").text()
+
+
+@override_settings(ROOT_URLCONF="docs_tests.urls")
+class PageTitleTest(TestCase):
+    """Each page names itself and the site in the browser tab."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser("titles", "", "x")
+        cls.viewer = User.objects.create_user("titles-viewer", password="x", is_staff=True)
+        view_client = Permission.objects.get(codename="view_client", content_type__app_label="reporting_tests")
+        cls.viewer.user_permissions.add(view_client)
+        cls.client1 = Client.objects.create(name="Client 1", owner=cls.admin)
+
+    def for_each_theme_and_language(self, check):
+        """Call ``check(theme, language)`` with the theme installed and the language active."""
+        for theme in THEMES:
+            for language in VERBS:
+                with self.subTest(theme=theme, language=language), self.settings(
+                    INSTALLED_APPS=theme_apps(theme)
+                ), translation.override(language):
+                    check(theme, language)
+
+    def render_print(self, response, report_view=None, extra_context=None):
+        """Render a print page through ``erp_framework/base_site.html``."""
+        request = RequestFactory().get("/print/")
+        request.user = self.admin
+        printing = HTMLPrintingClass(request, form_settings={}, response=response, report_view=report_view)
+        return printing.get_response(template_name="erp_framework/base_site.html", extra_context=extra_context)
+
+    def test_print_page_title(self):
+        def check(theme, language):
+            response = self.render_print({"report_title": "Sales journal"})
+            self.assertEqual(page_title(response), "Sales journal | ERP Framework System")
+
+        self.for_each_theme_and_language(check)
+
+    def test_print_page_falls_back_to_the_report_title(self):
+        report_view = mock.Mock(**{"get_report_title.return_value": "Client statement"})
+        response = self.render_print({"data": []}, report_view=report_view)
+        self.assertEqual(page_title(response), "Client statement | ERP Framework System")
+
+    def test_print_extra_context_keeps_the_last_word(self):
+        extra_context = {"title": "Delivery note", "site_title": "Branch office"}
+        response = self.render_print({"report_title": "Sales journal"}, extra_context=extra_context)
+        self.assertEqual(page_title(response), "Delivery note | Branch office")
+
+    def test_entity_add_change_and_view_only_page_titles(self):
+        change_url = reverse("admin:reporting_tests_client_change", args=[self.client1.pk])
+
+        def check(theme, language):
+            add, change, view = (f"{verb} {Client._meta.verbose_name}" for verb in VERBS[language])
+            self.client.force_login(self.admin)
+            titles = [
+                page_title(self.client.get(reverse("admin:reporting_tests_client_add"))),
+                page_title(self.client.get(change_url)),
+            ]
+            self.client.force_login(self.viewer)
+            titles.append(page_title(self.client.get(change_url)))
+            if theme == "jazzy_tabler":
+                self.assertEqual(titles, [f"{title} | ERP Framework System" for title in (add, change, view)])
+            else:  # jazzmin's base names the site from its own settings
+                self.assertEqual([title.split(" | ")[0] for title in titles], [add, change, view])
+
+        self.for_each_theme_and_language(check)

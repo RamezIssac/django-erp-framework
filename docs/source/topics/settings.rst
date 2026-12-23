@@ -29,6 +29,23 @@ ERP framework settings
         }
 
 
+``site_name``
+-------------
+
+Default ``'ERP Framework System'``
+
+The ERP admin site's ``site_title`` and ``site_header``. It shows in:
+
+* the browser tab of the framework pages (``<page title> | <site_name>``), print pages included;
+* the page header (``site_header``);
+* the company line of a printed report.
+
+The theme has its own ``site_title``, ``site_header`` and ``site_brand`` settings.
+Left empty, they take the values of an admin site: django-jazzy-tabler reads the site that serves the page, else the
+site named ``admin``; django-jazzmin always reads the site named ``admin`` (Django's ``admin.site``).
+
+Note: set the theme's ``site_title`` to the same text as ``site_name`` when the project also uses jazzmin, not
+``site_name`` alone, because jazzmin's own templates (the change form, for one) name the ``admin`` site in the tab.
 
 
 ``admin_site_class``

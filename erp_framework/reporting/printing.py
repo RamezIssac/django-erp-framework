@@ -137,11 +137,17 @@ class HTMLPrintingClass(object):
         self.template_name = f"erp_framework/print_base.html"
 
     def get_response(self, template_name=None, extra_context=None):
-        template_name = template_name or self.template_name
-        extra_context = extra_context or {}
-        context = {"response": self.response, "is_print": True}
-        context.update(extra_context)
-        return render(self.request, template_name, context)
+        """Render the print page, titled with the response's ``report_title`` (else the report's) and the site title."""
+        from erp_framework.sites import erp_admin_site
+
+        context = {
+            "response": self.response,
+            "is_print": True,
+            "title": self.response.get("report_title") or self.report_title,
+            "site_title": erp_admin_site.site_title,
+            **(extra_context or {}),
+        }
+        return render(self.request, template_name or self.template_name, context)
 
 
 class ExportToCSV(object):
