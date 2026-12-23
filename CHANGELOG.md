@@ -102,6 +102,9 @@ All notable changes to this project are/will be documented in this file.
 - Report pages, the reversion recover list and the reversion object history fill the `content_title` block: themes that render the page heading only from that block (django-jazzy-tabler) now show the report or page title.
 - Tutorial part 1 failed at its first import ([#46](https://github.com/RamezIssac/django-erp-framework/issues/46)): it now registers on `erp_admin_site` from `erp_framework.sites` and declares `doc_type_effects`. Its code is the `tests/tutorial_tests` app, which the suite runs.
 - Documentation: the admin themes page (`topics/theming`) and the JSON API page are in the table of contents.
+- Print pages rendered by `HTMLPrintingClass` name the print and the site in the browser tab and in the file name Chrome proposes for "Save as PDF": `get_response` passes `title` (the response's `report_title`, else the report's title) and `site_title` (the ERP admin site's). The tab read ` | Django ERP Framework`. A caller's `extra_context` still overrides both.
+- An entity's add, change and view-only pages carry `title` ("Add client", "Change client", "View client"), as Django's own change form does: the tab read ` | <site name>` and django-jazzy-tabler's page heading was empty. `name` keeps the same text.
+- Documentation: `site_name` in the settings page, with where it shows and how the themes' own `site_title` falls back to an admin site.
 
 ### Removed
 - `ReportRegistry.unregister_namespace()` and the `w_other_namespaces` argument of `unregister()`: both read registry shapes that no longer exist and raised.

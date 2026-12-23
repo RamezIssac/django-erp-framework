@@ -694,14 +694,16 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
             media = media + inline_formset.media
 
         if add:
-            name = _("Add %s")
+            title = _("Add %s")
         elif self.has_change_permission(request, obj):
-            name = _("Change %s")
+            title = _("Change %s")
         else:
-            name = _("View %s")
+            title = _("View %s")
+        title = title % opts.verbose_name
         context = {
             **self.admin_site.each_context(request),
-            "name": name % opts.verbose_name,
+            "title": title,
+            "name": title,
             "adminform": adminForm,
             "object_id": object_id,
             "original": obj,
