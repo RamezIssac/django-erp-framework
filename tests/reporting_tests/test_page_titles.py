@@ -66,23 +66,29 @@ class PageTitleTest(TestCase):
         return printing.get_response(template_name="erp_framework/base_site.html", extra_context=extra_context)
 
     def test_print_page_title(self):
+        """A print page's tab reads ``<report_title> | <site title>`` on both themes and in both languages."""
+
         def check(theme, language):
+            """Render the print page and read its title."""
             response = self.render_print({"report_title": "Sales journal"})
             self.assertEqual(page_title(response), "Sales journal | ERP Framework System")
 
         self.for_each_theme_and_language(check)
 
     def test_print_page_falls_back_to_the_report_title(self):
+        """A response without ``report_title`` takes the report view's title."""
         report_view = mock.Mock(**{"get_report_title.return_value": "Client statement"})
         response = self.render_print({"data": []}, report_view=report_view)
         self.assertEqual(page_title(response), "Client statement | ERP Framework System")
 
     def test_print_extra_context_keeps_the_last_word(self):
+        """A caller's ``extra_context`` overrides ``title`` and ``site_title``."""
         extra_context = {"title": "Delivery note", "site_title": "Branch office"}
         response = self.render_print({"report_title": "Sales journal"}, extra_context=extra_context)
         self.assertEqual(page_title(response), "Delivery note | Branch office")
 
     def test_print_context_keeps_the_response_and_is_print(self):
+        """The print context still carries ``response`` and ``is_print``."""
         response = {"report_title": "Sales journal"}
         with mock.patch("erp_framework.reporting.printing.render") as render:
             self.render_print(response)
@@ -90,9 +96,11 @@ class PageTitleTest(TestCase):
         self.assertEqual((context["response"], context["is_print"]), (response, True))
 
     def test_entity_add_change_and_view_only_page_titles(self):
+        """An entity's add, change and view-only pages carry Django's change form title, in ``title`` and ``name``."""
         change_url = reverse("admin:reporting_tests_client_change", args=[self.client1.pk])
 
         def check(theme, language):
+            """Read the three pages as the admin, then the change page as a user with the view permission only."""
             add, change, view = (f"{verb} {Client._meta.verbose_name}" for verb in VERBS[language])
             self.client.force_login(self.admin)
             responses = [self.client.get(reverse("admin:reporting_tests_client_add")), self.client.get(change_url)]
