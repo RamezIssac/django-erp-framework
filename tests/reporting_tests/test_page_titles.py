@@ -82,18 +82,24 @@ class PageTitleTest(TestCase):
         response = self.render_print({"report_title": "Sales journal"}, extra_context=extra_context)
         self.assertEqual(page_title(response), "Delivery note | Branch office")
 
+    def test_print_context_keeps_the_response_and_is_print(self):
+        response = {"report_title": "Sales journal"}
+        with mock.patch("erp_framework.reporting.printing.render") as render:
+            self.render_print(response)
+        context = render.call_args.args[2]
+        self.assertEqual((context["response"], context["is_print"]), (response, True))
+
     def test_entity_add_change_and_view_only_page_titles(self):
         change_url = reverse("admin:reporting_tests_client_change", args=[self.client1.pk])
 
         def check(theme, language):
             add, change, view = (f"{verb} {Client._meta.verbose_name}" for verb in VERBS[language])
             self.client.force_login(self.admin)
-            titles = [
-                page_title(self.client.get(reverse("admin:reporting_tests_client_add"))),
-                page_title(self.client.get(change_url)),
-            ]
+            responses = [self.client.get(reverse("admin:reporting_tests_client_add")), self.client.get(change_url)]
             self.client.force_login(self.viewer)
-            titles.append(page_title(self.client.get(change_url)))
+            responses.append(self.client.get(change_url))
+            self.assertEqual([response.context["name"] for response in responses], [add, change, view])
+            titles = [page_title(response) for response in responses]
             if theme == "jazzy_tabler":
                 self.assertEqual(titles, [f"{title} | ERP Framework System" for title in (add, change, view)])
             else:  # jazzmin's base names the site from its own settings
