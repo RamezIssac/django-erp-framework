@@ -1,4 +1,4 @@
-{% load i18n %}{% get_current_language as LANGUAGE_CODE %}{% get_current_language_bidi as LANGUAGE_BIDI %}<!DOCTYPE html>
+{% load i18n static %}{% get_current_language as LANGUAGE_CODE %}{% get_current_language_bidi as LANGUAGE_BIDI %}<!DOCTYPE html>
 <html lang="{{ LANGUAGE_CODE }}" dir="{% if LANGUAGE_BIDI %}rtl{% else %}ltr{% endif %}">
 <head>
     <meta charset="utf-8">
@@ -35,9 +35,9 @@
         </header>
     {% endblock %}
 
-    <table>
+    <table class="report-table">
         <thead>
-            <tr>{% for header, is_number in headers %}<th{% if is_number %} class="num"{% endif %}>{{ header }}</th>{% endfor %}</tr>
+            <tr>{% for header, is_number, number_format in headers %}<th{% if is_number %} class="num"{% endif %}{% if number_format %} data-number-format="{{ number_format }}"{% endif %}>{{ header }}</th>{% endfor %}</tr>
         </thead>
         <tbody>
             {% for row in rows %}
@@ -46,13 +46,30 @@
         </tbody>
         {% if totals %}
             <tfoot>
-                <tr>{% for cell in totals %}<td{% if cell %} class="num"{% endif %}>{% if forloop.first and not cell %}{% translate "Total" %}{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>
+                <tr>{% for total, number_format in totals %}<td{% if number_format %} class="num" data-number-format="{{ number_format }}"{% endif %}>{% if forloop.first and not total %}{% translate "Total" %}{% else %}{{ total }}{% endif %}</td>{% endfor %}</tr>
             </tfoot>
         {% endif %}
     </table>
 
     {% include "slick_reporting/print_report_footer.html" %}
 
-    <script>window.print();</script>
+    {# The screen's number formatter on the report table: a column's cells take its header's format, a total its own. #}
+    <script src="{% static 'admin/js/vendor/jquery/jquery.min.js' %}"></script>
+    <script src="{% static 'slick_reporting/slick_reporting.js' %}"></script>
+    <script>
+        (function () {
+            const table = document.querySelector("table.report-table");
+            const headerFormats = Array.from(table.querySelectorAll("thead th"), (th) => th.dataset.numberFormat);
+            function format(cell, numberFormat) {
+                const text = cell.textContent;
+                if (numberFormat && text !== "" && !isNaN(parseFloat(text))) {
+                    cell.textContent = jQuery.slick_reporting.formatNumber(text, JSON.parse(numberFormat));
+                }
+            }
+            table.querySelectorAll("tbody tr").forEach((tr) => Array.from(tr.cells).forEach((td, i) => format(td, headerFormats[i])));
+            table.querySelectorAll("tfoot td").forEach((td) => format(td, td.dataset.numberFormat));
+        })();
+        window.print();
+    </script>
 </body>
 </html>

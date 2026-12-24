@@ -1,8 +1,10 @@
 # from __future__ import unicode_literals
 import datetime
+import json
 import logging
 
 import csv
+from decimal import Decimal
 from django import forms
 from django.db.models import QuerySet
 from django.http import HttpResponse
@@ -39,7 +41,10 @@ class ReportPrint(PrintHTMLExport):
             "report_title": self.report_title,
             "period": self.report_data["metadata"]["date_window"]["label"],
             "filters": self.get_filters(),
-            "headers": [(col["verbose_name"], is_number(col)) for col in columns],
+            "headers": [
+                (col["verbose_name"], is_number(col), get_number_format(col) if col.get("type") == "number" else "")
+                for col in columns
+            ],
             "rows": [[(format_cell(row[col["name"]], col), is_number(col)) for col in columns] for row in rows],
             "totals": get_totals(columns, rows),
         }
@@ -67,15 +72,14 @@ def is_number(column):
     return normalize_column_type(column.get("type")) == "number"
 
 
-def format_number(value, column):
-    """Format ``value`` with the column's ``number_format``: decimal places and thousands separator."""
-    number_format = {**SLICK_REPORTING_SETTINGS["NUMBER_FORMAT"], **column.get("number_format", {})}
-    text = f"{value:,.{number_format['decimal_places']}f}"
-    return text.replace(",", number_format["thousands_separator"])
+def get_number_format(column):
+    """Return, as JSON, the ``number_format`` the report screen formats ``column``'s numbers with."""
+    return json.dumps(column.get("number_format") or SLICK_REPORTING_SETTINGS["NUMBER_FORMAT"])
 
 
 def format_cell(value, column):
-    """Return the printed text of a cell: blank for None, formatted numbers, local dates."""
+    """Return the printed text of a cell: blank for None, local dates, text as is.
+    Numbers come as the report screen receives them (``10.00`` reads ``10``), for the page to format."""
     if value is None:
         return ""
     if isinstance(value, datetime.datetime):
@@ -83,17 +87,17 @@ def format_cell(value, column):
     if isinstance(value, datetime.date):
         return date_format(value, "Y-m-d")
     if is_number(column) and not isinstance(value, (bool, str)):
-        return format_number(value, column)
+        return format(Decimal(str(value)).normalize(), "f")  # pragma: no mutate
     return value
 
 
 def get_totals(columns, rows):
-    """Return the totals row: the sum of each summable number column, blank elsewhere; None when none sums."""
+    """Return the totals row as ``(sum, number format)``: each summable number column, blank elsewhere; None when none sums."""
     summed = [col.get("is_summable") is True and is_number(col) for col in columns]
     if not any(summed):
         return None
     return [
-        format_number(sum(row[col["name"]] or 0 for row in rows), col) if is_summed else ""
+        (str(sum(row[col["name"]] or 0 for row in rows)), get_number_format(col)) if is_summed else ("", "")
         for col, is_summed in zip(columns, summed)
     ]
 
