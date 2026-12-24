@@ -73,7 +73,7 @@ Usage
 .. code-block:: python
 
 
-    ERP_FRAMEWORK_SETTING_DEFAULT = {
+    ERP_FRAMEWORK_SETTINGS = {
         "site_name": "ERP Framework System",
         "site_header": "ERP Framework System",
         "index_title": "ERP Framework Dashboard",

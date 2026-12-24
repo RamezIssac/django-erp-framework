@@ -4,7 +4,6 @@ from django.utils.translation import gettext_lazy
 
 ERP_FRAMEWORK_SETTINGS = {
     "site_name": "ERP Framework System",
-    "site_header": "ERP Framework System",
     "index_title": "Dashboard Home",
     "index_template": "admin/index.html",
     "login_template": "admin/login.html",
@@ -49,7 +48,7 @@ ERP_FRAMEWORK_THEME = getattr(settings, "ERP_FRAMEWORK_THEME", "admin")
 # correct
 ERP_ADMIN_SITE_TITLE = ERP_FRAMEWORK_SETTINGS.get("site_name", "ERP Framework System")
 
-ERP_ADMIN_SITE_HEADER = ERP_FRAMEWORK_SETTINGS.get("site_name", "ERP Framework Header")
+ERP_ADMIN_SITE_HEADER = ERP_FRAMEWORK_SETTINGS.get("site_header", ERP_ADMIN_SITE_TITLE)
 
 ERP_ADMIN_INDEX_TITLE = ERP_FRAMEWORK_SETTINGS.get("index_title", "")
 

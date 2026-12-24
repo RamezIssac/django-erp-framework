@@ -12,7 +12,6 @@ ERP framework settings
 
         ERP_FRAMEWORK_SETTINGS = {
             "site_name": "ERP Framework System",
-            "site_header": "ERP Framework System",
             "index_title": "Dashboard Home",
             "index_template": "admin/index.html",
             "login_template": "admin/login.html",
@@ -34,11 +33,8 @@ ERP framework settings
 
 Default ``'ERP Framework System'``
 
-The ERP admin site's ``site_title`` and ``site_header``. It shows in:
-
-* the browser tab of the framework pages (``<page title> | <site_name>``), print pages included;
-* the page header (``site_header``);
-* the company line of a printed report.
+The ERP admin site's ``site_title``, and its ``site_header`` when ``site_header`` is not set. It shows in the browser
+tab of the framework pages (``<page title> | <site_name>``), print pages included.
 
 The theme has its own ``site_title``, ``site_header`` and ``site_brand`` settings.
 Left empty, they take the values of an admin site: django-jazzy-tabler reads the site that serves the page, else the
@@ -46,6 +42,16 @@ site named ``admin``; django-jazzmin always reads the site named ``admin`` (Djan
 
 Note: set the theme's ``site_title`` to the same text as ``site_name`` when the project also uses jazzmin, not
 ``site_name`` alone, because jazzmin's own templates (the change form, for one) name the ``admin`` site in the tab.
+
+
+``site_header``
+---------------
+
+Default: the value of ``site_name``
+
+The ERP admin site's ``site_header``. It shows in the page header and in the company line of a printed report.
+With ``"site_name": "Acme Trading"`` and ``"site_header": "Acme Trading Ltd."`` the tab reads
+``Sales | Acme Trading`` and the header ``Acme Trading Ltd.``; without ``site_header`` both read ``Acme Trading``.
 
 
 ``admin_site_class``
