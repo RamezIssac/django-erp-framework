@@ -73,6 +73,10 @@ A subclass of admin.ModelAdmin with various different options
    Example: User who can add invoice, is of course permitted to add its *inline* details.
    | This option can be switched off by setting `permission_override_model` on the TransactionInline AdminModel
 
+The `View` page (``<object id>/view/``) lists ``view_fields``, else the fields of the change form
+(``get_fieldsets``), each shown as the change form shows a read-only field: a foreign key as a link to
+its record, an admin method or callable by its ``short_description``, a boolean as an icon.
+
 
 ``EntityAdmin`` offer two important hooks to manage little bit complicated flow
 
