@@ -14,12 +14,14 @@ from django.urls import reverse
 from django.utils.timezone import now
 from pyquery import PyQuery
 
+from erp_framework.base.helpers import get_next_serial
 from erp_framework.sites import erp_admin_site
 
 from .admin import SimpleSalesAdmin
-from .models import Client, Journal, Order, OrderLine, Product, SimpleSales
+from .models import Client, Invoice, Journal, JournalWithCriteria, KeyClient, Order, OrderLine, Product, RushInvoice, SimpleSales
 
 ADD = "erp_framework:reporting_tests_simplesales_add"
+KEY_CLIENT_ADD = "erp_framework:reporting_tests_keyclient_add"
 
 
 class DocNumberMixin:
@@ -203,6 +205,61 @@ class DocNumberTests(DocNumberMixin, TestCase):
         self.assertEqual(Journal.objects.get(data="third").slug, "9")
 
 
+@override_settings(ROOT_URLCONF="reporting_tests.urls", USE_TZ=False)
+class InheritedNumberTests(DocNumberMixin, TestCase):
+    """A child model numbers its rows where its ``slug`` is unique (the parent table when the parent declares it)."""
+
+    def setUp(self):
+        self.make_data()
+        self.client = self.logged_in()
+
+    def make_key_client(self, slug=""):
+        """Save a key client without the admin; a blank ``slug`` lets the model number it."""
+        return KeyClient.objects.create(name=f"Key {KeyClient.objects.count()}", slug=slug, lastmod_user=self.user)
+
+    def stored_number(self, obj):
+        """The ``slug`` of ``obj`` as saved in the database."""
+        return type(obj).objects.values_list("slug", flat=True).get(pk=obj.pk)
+
+    def test_child_number_taken_by_the_parent_moves_past_the_parent(self):
+        self.assertEqual(self.stored_number(self.make_key_client()), "2")
+
+    def test_child_number_free_on_the_parent_is_kept(self):
+        self.make_key_client("2")
+        Client.objects.create(name="Client 10", slug="10", lastmod_user=self.user)
+        self.assertEqual(self.stored_number(self.make_key_client()), "3")
+
+    def test_parent_counts_the_rows_of_its_children(self):
+        self.make_key_client("2")
+        self.assertEqual(self.stored_number(Client.objects.create(name="Client 3", lastmod_user=self.user)), "3")
+
+    def test_child_add_page_suggests_a_free_number(self):
+        numbers = self.number_inputs(self.client, reverse(KEY_CLIENT_ADD))
+        self.assertEqual(numbers["slug"], "2")
+        response = self.client.post(reverse(KEY_CLIENT_ADD), {**numbers, "name": "Key 1"})
+        self.assertEqual(response.status_code, 302, getattr(response, "context_data", {}).get("errors"))
+        self.assertEqual(KeyClient.objects.get().slug, "2")
+
+    def test_child_of_a_document_without_a_unique_number_counts_alone(self):
+        Invoice.objects.create(slug="1", date=now(), client=self.customer, lastmod_user=self.user)
+        rush = RushInvoice.objects.create(date=now(), client=self.customer, lastmod_user=self.user)
+        self.assertEqual(self.stored_number(rush), "1")
+
+    def test_child_counted_on_another_unique_field(self):
+        Client.objects.filter(pk=self.customer.pk).update(name="1", slug="a")
+        Client.objects.create(name="7", slug="b", lastmod_user=self.user)
+        self.assertEqual(get_next_serial(KeyClient, slug_field="name"), 8)
+
+    def test_numbers_without_digits_only_give_a_timestamp(self):
+        self.make_key_client("k")
+        with mock.patch("time.time", return_value=1798097740.6):
+            self.assertEqual(get_next_serial(KeyClient), "1798097740")
+
+    def test_proxy_counts_the_rows_of_its_model(self):
+        Journal.objects.create(data="first", lastmod_user=self.user, date=now(), slug="4")
+        self.assertEqual(self.stored_number(JournalWithCriteria.objects.create(lastmod_user=self.user, date=now())), "5")
+
+
 @unittest.skipUnless(connection.vendor == "postgresql", "two saves at the same moment need PostgreSQL")
 @override_settings(ROOT_URLCONF="reporting_tests.urls", USE_TZ=False)
 class DocNumberConcurrencyTests(DocNumberMixin, TransactionTestCase):
@@ -226,3 +283,17 @@ class DocNumberConcurrencyTests(DocNumberMixin, TransactionTestCase):
         with slow_commits(SimpleSales):
             run_at_once(self.make_sale, self.make_sale)
         self.assertEqual(sorted(SimpleSales.objects.values_list("slug", flat=True)), ["1", "2", "3"])
+
+    def test_parent_and_child_add_pages_saved_at_the_same_moment(self):
+        clients = [self.logged_in(), self.logged_in()]
+        urls = [reverse("erp_framework:reporting_tests_client_add"), reverse(KEY_CLIENT_ADD)]
+        pages = [self.number_inputs(client, url) for client, url in zip(clients, urls)]
+        self.assertEqual([page["slug"] for page in pages], ["2", "2"])
+        with slow_commits(Client), slow_commits(KeyClient):
+            jobs = [
+                lambda c=c, u=u, p=p, n=n: c.post(u, {**p, "name": n}).status_code
+                for c, u, p, n in zip(clients, urls, pages, ["Client 2", "Key 1"])
+            ]
+            statuses = run_at_once(*jobs)
+        self.assertEqual(statuses, [302, 302])
+        self.assertEqual(sorted(Client.objects.values_list("slug", flat=True)), ["1", "2", "3"])

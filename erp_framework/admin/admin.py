@@ -23,7 +23,7 @@ from django.db import models
 from django.db.models import DecimalField, ForeignKey, TextField
 from django.db.models.base import ModelBase
 from django.dispatch import Signal
-from django.forms import all_valid
+from django.forms import all_valid, modelform_factory
 from django.forms.widgets import TextInput, NumberInput
 from django.http import HttpResponseRedirect, Http404
 from django.template.defaultfilters import capfirst
@@ -37,7 +37,7 @@ from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_protect
 from reversion.admin import VersionAdmin
 
-from erp_framework.base.helpers import flatten_list, lock_serial
+from erp_framework.base.helpers import flatten_list, lock_serial, serial_owner
 from erp_framework.reporting.printing import HTMLPrintingClass
 from .base import ERPFrameworkAdminSiteBase
 from ..base import app_settings
@@ -131,11 +131,8 @@ class AdminViewMixin(DescriptionMixin, admin.ModelAdmin):
     get_stats_icon.short_description = _("Stats")
 
     def get_view_fields(self, request, obj=None):
-        return (
-            self.view_fields
-            or [x for x in flatten_list(self.fields)]
-            or self.get_fields(request, obj)
-        )
+        """The names and callables the statistics page shows: ``view_fields``, else the change form's fields."""
+        return self.view_fields or flatten_fieldsets(self.get_fieldsets(request, obj))
 
     def get_view_title(self, request, obj=None):
         return _("View %s") % str(obj)
@@ -185,13 +182,10 @@ class AdminViewMixin(DescriptionMixin, admin.ModelAdmin):
         if obj is None:  # pragma: no cover
             return self._get_obj_does_not_exist_redirect(request, opts, object_id)
 
-        data = []
-        view_fields = self.get_view_fields(request, obj)
-        for field_name in view_fields:
-            # field = self.get_field(request, obj, field_name)
-            field = model._meta.get_field(field_name)
-            if field:
-                data.append((field.verbose_name, field.value_from_object(obj)))
+        form = modelform_factory(model, fields=())(instance=obj)
+        names = self.get_view_fields(request, obj)
+        fields = [helpers.AdminReadonlyField(form, name, False, self) for name in names]  # pragma: no mutate
+        data = [(field.field["label"], field.contents()) for field in fields]
 
         context = dict(
             self.admin_site.each_context(request),
@@ -398,7 +392,7 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
             if self.enable_next_serial and "slug" in form.fields:
                 lock_serial(self.model)
                 suggested = obj.slug and "slug" not in form.changed_data
-                if suggested and self.model.objects.filter(slug=obj.slug).exists():
+                if suggested and serial_owner(self.model).objects.filter(slug=obj.slug).exists():
                     obj._replaced_serial, obj.slug = obj.slug, str(self.get_next_serial())
         super(EntityAdmin, self).save_model(request, obj, form, change)
 

@@ -18,6 +18,7 @@ from .models import (
     InvoiceLine,
     JournalItem,
     Journal,
+    KeyClient,
     Order,
     OrderLine,
     RushOrder,
@@ -38,6 +39,7 @@ class SimpleSalesAdmin(TransactionAdmin):
 
 erp_admin_site.register(Client, ClientAdmin)
 erp_admin_site.register(Product, ProductAdmin)
+erp_admin_site.register(KeyClient, EntityAdmin)
 erp_admin_site.register(SimpleSales, SimpleSalesAdmin)
 
 
