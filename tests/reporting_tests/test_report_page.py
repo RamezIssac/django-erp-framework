@@ -1,6 +1,7 @@
 """The report page: document type labels, required filters, date-only end dates, the print page and its Arabic strings."""
 
 import datetime
+import json
 from decimal import Decimal
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -16,7 +17,7 @@ from pyquery import PyQuery as pq
 from slick_reporting.views import ReportViewBase, SlickReportingListViewMixin
 
 from erp_framework.doc_types import doc_type_labels
-from erp_framework.reporting.printing import ReportPrint, format_cell, get_totals
+from erp_framework.reporting.printing import ReportPrint, format_cell, get_number_format, get_totals
 from erp_framework.sites import erp_admin_site
 
 from .models import Client, Product, SimpleSales
@@ -114,7 +115,7 @@ class ReportPageTest(TestCase):
         self.assertEqual(page("[data-report-widget]").attr("data-fail-callback"), "erpReportFormWidgets.showErrors")
 
     def test_print_header_rows_and_totals(self):
-        """The print page carries the company, title, period, chosen filters, formatted rows and the totals."""
+        """The print page carries the company, title, period, chosen filters, the rows and the totals."""
         with mock.patch.object(ClientDatedStatement, "total_columns", ["quantity", "value"]):
             response = self.get_report(client_id=self.north.pk, _export="print", **DECEMBER)
         self.assertTemplateUsed(response, "erp_framework/print_report.html")
@@ -125,15 +126,15 @@ class ReportPageTest(TestCase):
         self.assertEqual(context["period"], "From 2026-12-01 to 2026-12-19")
         self.assertEqual(context["filters"], [("Client", "North Store")])
         self.assertEqual(
-            [header for header, _number in context["headers"]],
+            [header for header, _number, _number_format in context["headers"]],
             ["Slug", "Date", "Name", "Quantity", "Price", "Value"],
         )
         first = [cell for cell, _number in context["rows"][0]]
-        self.assertEqual(first, ["1", "2026-12-01 10:00", "North Store", "10.00", "1,234.50", "12,345.00"])
-        self.assertEqual(context["totals"], ["", "", "", "12.00", "", "12,545.00"])
+        self.assertEqual(first, ["1", "2026-12-01 10:00", "North Store", "10", "1234.5", "12345"])
+        self.assertEqual([total for total, _number_format in context["totals"]], ["", "", "", "12.00", "", "12545.00"])
         page = pq(response.content)
         self.assertEqual(page("tfoot td").eq(0).text(), "Total")
-        self.assertEqual(page("tbody td.num").eq(0).text(), "10.00")
+        self.assertEqual(page("tbody td.num").eq(0).text(), "10")
 
     def test_print_in_arabic(self):
         """The print page's direction, period and totals label are Arabic; no filter chosen lists none."""
@@ -142,7 +143,13 @@ class ReportPageTest(TestCase):
         self.assertEqual(page("html").attr("dir"), "rtl")
         self.assertEqual(page(".period").text(), "من 2026-12-01 إلى 2026-12-19")
         self.assertEqual(page(".filters").length, 0)
-        self.assertEqual([page("tfoot td").eq(0).text(), page("tfoot td").eq(5).text()], ["الإجمالي", "12,552.00"])
+        self.assertEqual([page("tfoot td").eq(0).text(), page("tfoot td").eq(5).text()], ["الإجمالي", "12552.00"])
+
+    def test_csv_keeps_the_stored_numbers(self):
+        """The CSV export writes each number as stored, unrounded and without separators."""
+        response = self.get_report(client_id=self.north.pk, _export="csv", **DECEMBER)
+        rows = {line.split(",")[0]: line.split(",") for line in b"".join(response.streaming_content).decode().splitlines()}
+        self.assertEqual(rows["1"][-3:], ["10.00", "1234.50", "12345.00"])
 
     def test_print_without_totals(self):
         """A report with no summable column prints no totals row."""
@@ -168,7 +175,7 @@ class ReportPageTest(TestCase):
 
 
 class PrintCellsTest(SimpleTestCase):
-    """The print page's cell formatting, totals and filter list."""
+    """The print page's cells, number formats, totals and filter list."""
 
     def test_hidden_columns_stay_off_the_print(self):
         """A column with ``visible`` False is neither a header nor a cell."""
@@ -187,15 +194,21 @@ class PrintCellsTest(SimpleTestCase):
 
     @override_settings(SLICK_REPORTING_SETTINGS={"NUMBER_FORMAT": {"decimal_places": 1, "thousands_separator": "'"}})
     def test_project_number_format(self):
-        """A column without ``number_format`` uses the project's ``NUMBER_FORMAT``."""
-        self.assertEqual(format_cell(Decimal("1234.56"), {"type": "number"}), "1'234.6")
+        """A column without ``number_format`` uses the project's ``NUMBER_FORMAT``; one with it, its own."""
+        self.assertEqual(
+            json.loads(get_number_format({"type": "number"})),
+            {"decimal_places": 1, "use_locale": True, "thousands_separator": "'"},
+        )
+        self.assertEqual(json.loads(get_number_format({"number_format": {"decimal_places": 3}})), {"decimal_places": 3})
 
     def test_format_cell(self):
-        """None prints blank, numbers with the column format, dates without seconds, text as is."""
-        number = {"type": "number", "number_format": {"decimal_places": 3, "thousands_separator": " "}}
+        """None prints blank, numbers as the screen receives them, dates without seconds, text as is."""
+        number = {"type": "number"}
         self.assertEqual(format_cell(None, number), "")
-        self.assertEqual(format_cell(Decimal("1234567.8915"), number), "1 234 567.892")
-        self.assertEqual(format_cell(1500, {"type": "DecimalField"}), "1,500.00")
+        self.assertEqual(format_cell(Decimal("164.285"), number), "164.285")
+        self.assertEqual(format_cell(Decimal("10.00"), {"type": "DecimalField"}), "10")
+        self.assertEqual(format_cell(1500, {"type": "IntegerField"}), "1500")
+        self.assertEqual(format_cell(0.5, number), "0.5")
         self.assertEqual(format_cell(True, number), True)
         self.assertEqual(format_cell("0001", number), "0001")
         self.assertEqual(format_cell(1500, {"type": "text"}), 1500)
@@ -215,8 +228,28 @@ class PrintCellsTest(SimpleTestCase):
             {"name": "balance", "type": "number", "is_summable": ""},
         ]
         rows = [{"name": "a", "debit": Decimal("1000"), "balance": 1}, {"name": "b", "debit": None, "balance": 2}]
-        self.assertEqual(get_totals(columns, rows), ["", "1,000.00", ""])
+        self.assertEqual(get_totals(columns, rows), [("", ""), ("1000", get_number_format(columns[1])), ("", "")])
         self.assertIsNone(get_totals(columns[2:], rows))
+
+    def test_print_page_formats_with_the_screen_formatter(self):
+        """Number headers and totals carry the screen's format, cells the raw number; slick's formatter runs on them."""
+        report_data = {
+            "columns": [
+                {"name": "name", "verbose_name": "Name", "type": "text"},
+                {"name": "quantity", "verbose_name": "Quantity", "type": "DecimalField", "is_summable": True},
+                {"name": "value", "verbose_name": "Value", "type": "number", "is_summable": True,
+                 "number_format": {"decimal_places": 2, "use_locale": True, "thousands_separator": ","}},
+            ],
+            "data": {"name": ["North"], "quantity": [Decimal("2.125")], "value": [Decimal("164.285")]},
+            "metadata": {"date_window": {"label": "All time"}},
+        }
+        page = pq(ReportPrint(RequestFactory().get("/"), report_data, "Title").get_response().content)
+        self.assertEqual([td.text for td in page("tbody td")], ["North", "2.125", "164.285"])
+        number_format = {"decimal_places": 2, "use_locale": True, "thousands_separator": ","}
+        self.assertEqual([page(th).attr("data-number-format") for th in page("thead th")], [None, None, json.dumps(number_format)])
+        self.assertEqual(json.loads(page("tfoot td").eq(2).attr("data-number-format")), number_format)
+        self.assertEqual(page("tfoot td").eq(2).text(), "164.285")
+        self.assertIn("/static/slick_reporting/slick_reporting.js", [page(script).attr("src") for script in page("script")])
 
     def test_filters(self):
         """Filters list chosen values by label: choices by their label, lists joined; blanks, flags and dates skipped."""

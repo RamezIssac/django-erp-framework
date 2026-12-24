@@ -267,7 +267,21 @@ Print
 
 The Print button opens ``erp_framework/print_report.html`` (``ReportView.print_export_class``,
 ``erp_framework.reporting.printing.ReportPrint``): the company (the admin site's ``site_header``), the report title,
-the period, the chosen filters, then the rows with a totals row. Empty cells print blank, numbers follow the column's
-``number_format`` (decimal places and thousands separator), dates print in local time without seconds, and the totals
-row sums the columns the screen totals (``total_columns`` and summable computation fields).
+the period, the chosen filters, then the rows with a totals row. Empty cells print blank, dates print in local time
+without seconds, and the totals row sums the columns the screen totals (``total_columns`` and summable computation fields).
 Override ``{% block print_header %}`` to change the header.
+
+Numbers print as the report screen shows them: the page formats them with the screen's formatter,
+``$.slick_reporting.formatNumber`` of django-slick-reporting.
+
+* A ``number`` column (computation fields) and every total use the column's ``number_format``, else
+  ``SLICK_REPORTING_SETTINGS["NUMBER_FORMAT"]``.
+* With ``use_locale`` (the default) the browser's locale sets the digits and separators, and a half rounds away from zero.
+  Without it the thousands separator is ``thousands_separator`` and JavaScript's ``toFixed`` rounds the binary value.
+* A list report's model number field (a ``DecimalField`` quantity) prints the stored number without trailing zeros.
+
+Example, two decimal places: a balance of 164.285 prints 164.29, a list report quantity of 2.125 prints 2.125 and one of
+10.00 prints 10, and in an Arabic browser a total of 1398.85 prints ١٬٣٩٨٫٨٥.
+
+Note: keep the formatter script in a project's own ``print_report.html``, not only ``{{ cell }}``, because the number
+cells and totals of the context hold unformatted numbers.
