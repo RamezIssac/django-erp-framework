@@ -42,6 +42,25 @@ Note: make a project's own ``admin/base_site.html`` extend ``erp_framework/base_
 ``erp_framework/base_site.html`` loads the shortcuts.
 
 
+Document numbers
+----------------
+
+``EntityAdmin`` suggests the next number in ``slug`` on the add page, and a model saved with a blank
+``slug`` gets one at save (``erp_framework.base.helpers.get_next_serial``). The next number is the
+highest numeric ``slug`` of the model + 1; a ``slug`` with letters is not counted.
+
+A multi-table child of a model with a unique ``slug`` (an ``EntityModel``) stores its number in the
+parent's table. It keeps its own next number while the parent's table has it free, and takes the
+parent's next number when a parent row holds it. A child of a model whose ``slug`` is not unique (a
+``TransactionModel``) counts its own rows only. On PostgreSQL the save locks the numbering of the
+table where the number is unique (``serial_owner``) until it commits.
+
+Example: ``PayrollExpense`` is a child of ``Expense``, and expenses 1 to 5 exist. The first payroll
+expense's own next number is 1, which expense 1 holds, so it gets 6. The next expense gets 7 (the
+parent counts the payroll rows too). The next payroll expense's own next number is 7, taken, so it
+gets 8.
+
+
 ModelAdmin Classes
 ------------------
 

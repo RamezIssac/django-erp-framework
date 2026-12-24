@@ -37,7 +37,7 @@ from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_protect
 from reversion.admin import VersionAdmin
 
-from erp_framework.base.helpers import flatten_list, lock_serial
+from erp_framework.base.helpers import flatten_list, lock_serial, serial_owner
 from erp_framework.reporting.printing import HTMLPrintingClass
 from .base import ERPFrameworkAdminSiteBase
 from ..base import app_settings
@@ -398,7 +398,7 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
             if self.enable_next_serial and "slug" in form.fields:
                 lock_serial(self.model)
                 suggested = obj.slug and "slug" not in form.changed_data
-                if suggested and self.model.objects.filter(slug=obj.slug).exists():
+                if suggested and serial_owner(self.model).objects.filter(slug=obj.slug).exists():
                     obj._replaced_serial, obj.slug = obj.slug, str(self.get_next_serial())
         super(EntityAdmin, self).save_model(request, obj, form, change)
 

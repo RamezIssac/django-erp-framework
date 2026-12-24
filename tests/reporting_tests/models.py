@@ -89,6 +89,18 @@ class JournalWithCriteria(Journal):
         proxy = True
 
 
+class KeyClient(Client):
+    """A multi-table child of a model with a unique ``slug``: both kinds share the parent's numbers."""
+
+    class Meta:
+        verbose_name = _("Key client")
+        verbose_name_plural = _("Key clients")
+
+
+class RushInvoice(Invoice):
+    """A multi-table child of a document whose ``slug`` is not unique."""
+
+
 # Vanilla models
 
 

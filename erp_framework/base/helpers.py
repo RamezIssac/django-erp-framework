@@ -190,16 +190,19 @@ def dictsort(value, arg, desc=False):
 #     return relevant_ct
 
 
+def serial_owner(model, slug_field="slug"):
+    """The model whose rows a new number must not repeat: the model declaring ``slug_field`` when it is unique, else ``model``.
+
+    A multi-table child of a model with a unique ``slug`` answers its parent.
+    """
+    field = model._meta.get_field(slug_field)
+    return field.model if field.unique else model
+
+
 def get_next_serial(model, slug_field="slug"):
     """
-    Get the next serial to put in the slug based on the maximum *numeric* slug found + 1.
-
-    ``slug`` is a text column, so a plain ``Max`` orders lexicographically
-    ("9" > "10") and would stall the counter at 10 (duplicate slugs on
-    non-unique columns, IntegrityError on unique ones). We restrict to
-    purely-numeric slugs and take the numeric maximum instead. This is
-    portable across sqlite and Postgres because the regex filter guarantees
-    only digit strings reach ``Cast``.
+    The next serial for the slug: the numeric maximum of the digit-only slugs + 1 (a text ``Max`` puts "9" after "10").
+    A number its :func:`serial_owner` already holds moves on to the owner's next number.
 
     :param model: the model to get the next serial for
     :return: an int (or a timestamp string when no numeric slug can be derived)
@@ -212,23 +215,28 @@ def get_next_serial(model, slug_field="slug"):
     numeric = model.objects.filter(**{f"{slug_field}__regex": r"^\d+$"})
     max_slug = numeric.aggregate(_max=Max(Cast(slug_field, BigIntegerField()))).get("_max")
     if max_slug is not None:
-        return max_slug + 1
+        serial = max_slug + 1
     # No numeric slugs to increment. If rows exist with non-numeric slugs we
     # can't safely derive a serial, so fall back to a timestamp-based one.
-    if model.objects.exists():
-        return str(time.time()).split(".")[0]
-    return 1
+    elif model.objects.exists():
+        serial = str(time.time()).split(".")[0]
+    else:
+        serial = 1
+    owner = serial_owner(model, slug_field)
+    if owner is not model and owner.objects.filter(**{slug_field: serial}).exists():
+        return get_next_serial(owner, slug_field)
+    return serial
 
 
 def lock_serial(model):
     """
-    Hold the numbering of ``model`` until the current transaction ends (PostgreSQL; a no-op elsewhere).
+    Hold the numbering of ``model`` (of its :func:`serial_owner`) until the current transaction ends (PostgreSQL; a no-op elsewhere).
     Call it inside ``transaction.atomic`` before reading and saving a number: a second save waits for the first.
     """
     connection = connections[router.db_for_write(model)]  # pragma: no mutate
     if connection.vendor == "postgresql":
         with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [model._meta.db_table])  # pragma: no mutate
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [serial_owner(model)._meta.db_table])  # pragma: no mutate
 
 
 def default_formfield_for_dbfield(model_admin, db_field, form_field, request, **kwargs):
