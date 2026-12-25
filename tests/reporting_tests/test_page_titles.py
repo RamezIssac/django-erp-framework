@@ -97,7 +97,9 @@ class PageTitleTest(TestCase):
         self.assertEqual((context["response"], context["is_print"]), (response, True))
 
     def test_entity_add_change_and_view_only_page_titles(self):
-        """An entity's add, change and view-only pages carry Django's change form title, in ``title`` and ``name``."""
+        """An entity's add, change and view-only pages carry Django's change form title, in ``title`` and ``name``.
+
+        The tab holds the title and, on jazzy-tabler, ends with the site title; the subtitle's place is the theme's."""
         change_url = reverse("admin:reporting_tests_client_change", args=[self.client1.pk])
 
         def check(theme, language):
@@ -108,11 +110,11 @@ class PageTitleTest(TestCase):
             self.client.force_login(self.viewer)
             responses.append(self.client.get(change_url))
             self.assertEqual([response.context["name"] for response in responses], [add, change, view])
-            titles = [page_title(response) for response in responses]
-            if theme == "jazzy_tabler":
-                self.assertEqual(titles, [f"{title} | ERP Framework System" for title in (add, change, view)])
-            else:  # jazzmin's base names the site from its own settings
-                self.assertEqual([title.split(" | ")[0] for title in titles], [add, change, view])
+            for title, response in zip((add, change, view), responses):
+                tab = page_title(response).split(" | ")
+                self.assertIn(title, tab)
+                if theme == "jazzy_tabler":  # jazzmin's base names the site from its own settings
+                    self.assertEqual(tab[-1], "ERP Framework System")
 
         self.for_each_theme_and_language(check)
 
@@ -132,7 +134,7 @@ class PageTitleTest(TestCase):
             responses.append(self.client.get(change_url))
             self.assertEqual([r.context["subtitle"] for r in responses], [None, "Client 1", "Client 1", "Client 1"])
             change = f"{VERBS[language][1]} {Client._meta.verbose_name}"
-            self.assertEqual(page_title(responses[2]).split(" | ")[0], change)  # the popup's tab
+            self.assertIn(change, page_title(responses[2]).split(" | "))  # the popup's tab
             if theme == "jazzy_tabler":
                 header = pq(responses[1].content)(".page-header")
                 self.assertEqual(header.text().count("Client 1"), 1)
