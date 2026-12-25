@@ -140,7 +140,8 @@ it.
         entity_movements(Entity, name=None, include_numeric=False, columns=None, exclude=None, sources=None)
 
 - ``name``: the model name, ``<Entity>Movements`` by default. The view belongs to the app that calls
-  ``entity_movements()`` and is named ``erp_movements_<app>_<name>``.
+  ``entity_movements()`` and is named ``erp_movements_<app>_<name>``. With the default name the model reads
+  "<entity> movements" in the active language (``entity_movements(Customer)``: "Customer movements").
 - ``sources``: the transaction models to read, one SELECT per model's table. The default is every
   transaction table holding the entity foreign key. A source reaches fields of its MTI parents; list
   a child model to reach the child's own fields.

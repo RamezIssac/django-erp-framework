@@ -10,6 +10,7 @@ from django.apps import apps
 from django.core.checks import Error
 from django.core.exceptions import FieldDoesNotExist
 from django.db import DEFAULT_DB_ALIAS, DatabaseError, connections, models, router, transaction
+from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 
 from .doc_types import entity_foreign_key, transaction_models
@@ -58,7 +59,7 @@ def entity_movements(entity, name=None, include_numeric=False, columns=None, exc
     """
     module = sys._getframe(1).f_globals.get("__name__", "__main__")
     config = apps.get_containing_app_config(module)
-    name = name or f"{entity.__name__}Movements"
+    model_name = name or f"{entity.__name__}Movements"
     field_name = entity._meta.model_name
     if isinstance(columns, dict):
         columns = {column: dict(fields) for column, fields in columns.items()}
@@ -70,9 +71,13 @@ def entity_movements(entity, name=None, include_numeric=False, columns=None, exc
     app_label = config.label if config else entity._meta.app_label
     meta = {
         "managed": False,
-        "db_table": f"{MOVEMENTS_PREFIX}{app_label}_{name.lower()}",
+        "db_table": f"{MOVEMENTS_PREFIX}{app_label}_{model_name.lower()}",
         "default_permissions": ("view",),
     }
+    if name is None:
+        meta["verbose_name"] = meta["verbose_name_plural"] = format_lazy(
+            _("{entity} movements"), entity=entity._meta.verbose_name
+        )
     attrs = {
         "__module__": module,
         "Meta": type("Meta", (), meta),
@@ -92,7 +97,7 @@ def entity_movements(entity, name=None, include_numeric=False, columns=None, exc
             verbose_name=entity._meta.verbose_name,
         ),
     }
-    return type(name, (MovementsModel,), attrs)
+    return type(model_name, (MovementsModel,), attrs)
 
 
 def _reserved_names(field_name):

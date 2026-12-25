@@ -249,14 +249,20 @@ answers 400 with the form errors, shown under each field.
     class ClientAccountStatement(ListReportView):
         required_filters = ("client_id",)
 
-Document type labels
---------------------
+Labels in report results
+------------------------
 
 Report results show the ``type`` column, and the report's ``doc_type_field_name`` column, by label: the verbose name
 of the transaction model whose ``get_doc_type()`` returns the code. Codes with no model take their label from
 ``ERP_FRAMEWORK_SETTINGS["doc_type_labels"]``, which also overrides a model's label; ``opening_balance`` reads
 "Opening balance" by default. Unknown codes show as they are. The labels apply after ``filter_results``, which
 still sees the codes.
+
+A column of a model field with ``choices`` shows each value's label, and a boolean column shows "Yes" or "No", in the
+active language. The screen, the print page, the CSV export and ``run_report`` read the same labelled results
+(``ReportView.label_values``). Example: a production order list with ``columns = ["slug", "status", "released"]``,
+a ``status`` choice ``("draft", _("Draft"))`` and a boolean ``released``, shows a draft order as ``7, Draft, No``
+where the database holds ``7, draft, False``.
 
 .. code-block:: python
 

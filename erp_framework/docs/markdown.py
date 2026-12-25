@@ -19,6 +19,7 @@ from urllib.parse import urlparse, urlunparse
 
 from django.urls import reverse
 from django.utils.html import escape
+from django.utils.translation import gettext_lazy as _
 from markdown_it import MarkdownIt
 from mdit_py_plugins.container import container_plugin
 
@@ -29,6 +30,16 @@ ADMONITION_CLASSES = {
     "warning": "alert-warning",
     "danger": "alert-danger",
     "caution": "alert-danger",
+}
+
+# The title of an admonition written without one, in the active language.
+ADMONITION_TITLES = {
+    "note": _("Note"),
+    "tip": _("Tip"),
+    "important": _("Important"),
+    "warning": _("Warning"),
+    "danger": _("Danger"),
+    "caution": _("Caution"),
 }
 
 
@@ -48,7 +59,7 @@ def _admonition_render(renderer, tokens, idx, _options, env):
         info = token.info.strip()
         marker = info.split(" ", 1)[0].strip()
         name = marker[1:-1] if marker.startswith("{") and marker.endswith("}") else marker
-        title = info[len(marker):].strip() or name.capitalize()
+        title = info[len(marker):].strip() or ADMONITION_TITLES[name]
         css_class = ADMONITION_CLASSES.get(name, "alert-info")
         return (
             f'<div class="alert {css_class}" role="alert">'

@@ -68,9 +68,10 @@ class ReportPageTest(TestCase):
         """The ``doc_type_field_name`` column shows labels; unknown codes and None pass through."""
         view = ClientDetailedStatement()
         view.doc_type_field_name = "movement_type"
+        view.report_generator = mock.Mock(**{"get_list_display_columns.return_value": []})
         response = {"data": {"movement_type": ["sales", "made_up", None], "slug": ["sales"]}}
         self.assertEqual(
-            view.label_doc_types(response)["data"],
+            view.label_values(response)["data"],
             {"movement_type": ["Sale", "made_up", None], "slug": ["sales"]},
         )
 
@@ -168,6 +169,7 @@ class ReportPageTest(TestCase):
     def test_results_pass_for_print(self):
         """Both report kinds pass ``for_print`` to slick's results, False by default."""
         for view, base in ((ClientDatedStatement(), SlickReportingListViewMixin), (ClientTotalBalance(), ReportViewBase)):
+            view.report_generator = mock.Mock(**{"get_list_display_columns.return_value": []})
             with mock.patch.object(base, "get_report_results", return_value={"data": {}}) as results:
                 view.get_report_results()
                 view.get_report_results(for_print=True)

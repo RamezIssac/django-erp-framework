@@ -1,5 +1,6 @@
 from django import apps
 from django.db import ProgrammingError, OperationalError
+from django.utils.translation import gettext_lazy as _
 
 
 def autodiscover():
@@ -56,6 +57,7 @@ def sync_reports():
 
 class ERPFrameworkReportingAppConfig(apps.AppConfig):
     name = "erp_framework.reporting"
+    verbose_name = _("Reports")
     default_auto_field = "django.db.models.BigAutoField"
 
     def ready(self):
