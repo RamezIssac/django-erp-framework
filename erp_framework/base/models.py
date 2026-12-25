@@ -192,7 +192,7 @@ class TransactionModel(EntityModel):
         _("Slug"), max_length=50, db_index=True, validators=[], blank=True
     )
     date = models.DateTimeField(_("Date"), db_index=True)
-    type = models.CharField(max_length=30, db_index=True)
+    type = models.CharField(_("Type"), max_length=30, db_index=True)
     notes = models.TextField(_("Notes"), null=True, blank=True)
     value = models.DecimalField(_("Value"), max_digits=19, decimal_places=2, default=0)
 

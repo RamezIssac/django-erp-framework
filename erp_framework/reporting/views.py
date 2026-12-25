@@ -2,10 +2,12 @@ import logging
 
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django.core.exceptions import PermissionDenied
+from django.db import models
 from django.db.models import Q
 from django.http import JsonResponse, HttpResponseRedirect
 from django.template.defaultfilters import capfirst
 from django.urls import reverse
+from django.utils.translation import gettext
 from slick_reporting.forms import (
     report_form_factory,
 )
@@ -18,6 +20,14 @@ from erp_framework.reporting.menu import report_groups
 from erp_framework.reporting.printing import HTMLPrintingClass, ReportPrint
 
 logger = logging.getLogger("erp_framework.reporting")
+
+
+def value_labels(field):
+    """Return ``{value: label}`` of a model field with choices, else Yes and No for a boolean, else ``{}``."""
+    labels = {value: str(label) for value, label in getattr(field, "flatchoices", ())}
+    if not labels and isinstance(field, models.BooleanField):
+        return {True: gettext("Yes"), False: gettext("No")}
+    return labels
 
 
 class ReportView(ReportViewBase):
@@ -104,15 +114,26 @@ class ReportView(ReportViewBase):
             kwargs["data"]["end_date"] = end_of_day_if_date_only(data["end_date"])
         return kwargs
 
-    def get_report_results(self, for_print=False):
-        """Return the results with the document type columns by label."""
-        return self.label_doc_types(super().get_report_results(for_print))
+    def get_report_generator(self, *args, **kwargs):
+        """Keep the generator: :meth:`label_values` reads each column's model field from it."""
+        self.report_generator = super().get_report_generator(*args, **kwargs)  # pragma: no mutate
+        return self.report_generator
 
-    def label_doc_types(self, response):
-        """Replace the codes in the ``type`` and ``doc_type_field_name`` columns with their labels."""
-        labels = doc_type_labels()
-        for name in {"type", self.doc_type_field_name} & response["data"].keys():
-            response["data"][name] = [labels.get(code, code) for code in response["data"][name]]
+    def get_report_results(self, for_print=False):
+        """Return the results with codes and booleans by label."""
+        return self.label_values(super().get_report_results(for_print))
+
+    def label_values(self, response):
+        """Show the ``type`` and ``doc_type_field_name`` columns by document type label, a choice by its label
+        and a boolean as yes or no. Values with no label pass through."""
+        data = response["data"]
+        doc_types = doc_type_labels()
+        for name in {"type", self.doc_type_field_name} & data.keys():
+            data[name] = [doc_types.get(code, code) for code in data[name]]
+        for column in self.report_generator.get_list_display_columns():
+            labels = value_labels(column.get("ref"))
+            if labels and column["name"] in data:
+                data[column["name"]] = [labels.get(value, value) for value in data[column["name"]]]
         return response
 
     def export_print(self, report_data):
@@ -264,9 +285,14 @@ class ReportView(ReportViewBase):
 class ListReportView(SlickReportingListViewMixin, ReportView):
     """A report with one row per record of ``report_model``."""
 
+    def get_report_generator(self, *args, **kwargs):
+        """Keep the generator, as :meth:`ReportView.get_report_generator`."""
+        self.report_generator = super().get_report_generator(*args, **kwargs)  # pragma: no mutate
+        return self.report_generator
+
     def get_report_results(self, for_print=False):
-        """Return the results with the document type columns by label."""
-        return self.label_doc_types(super().get_report_results(for_print))
+        """Return the results with codes and booleans by label."""
+        return self.label_values(super().get_report_results(for_print))
 
 
 # pragma: no cover

@@ -86,6 +86,11 @@ All notable changes to this project are/will be documented in this file.
 - django-jazzy-tabler as a package requirement. It stays in `install_requires` for 1.9 and is removed in 1.10. A project on that theme installs `django-erp-framework[jazzy-tabler]`.
 
 ### Fixed
+- Report results show a choice column by its label and a boolean column as Yes or No (Arabic نعم and لا), on the report screen, the print page, the CSV export and `run_report` alike (`ReportView.label_values`, `erp_framework.reporting.views.value_labels`). A choice value with no label shows as stored. Printed and exported values that change:
+  - A choice field: its stored code becomes its label, e.g. a status `draft` reads "Draft", a cost kind `direct` reads "Direct", in the active language.
+  - A boolean field, also through a relation (`user__is_active`) or on a group-by report: `True` and `False` read "Yes" and "No" (the screen showed `true` and `false`).
+  - The `type` column of a transaction model is headed "Type" (Arabic النوع), the new `verbose_name` of `TransactionModel.type`; it was headed `type`. `makemigrations` writes one `AlterField` per concrete transaction model (no table change).
+  - `ReportView.label_doc_types` is renamed `label_values`.
 - Printed reports show each number as the report screen does: `erp_framework/print_report.html` formats them with the screen's formatter, django-slick-reporting's `$.slick_reporting.formatNumber`. Printed figures that change:
   - A half rounds as on screen: 164.285 prints 164.29 (was 164.28) and 1,234.565 prints 1,234.57 (was 1,234.56), in cells, group totals and the totals row. With `NUMBER_FORMAT["use_locale"]` off, both round with JavaScript's `toFixed` (164.285 reads 164.28, 1,234.565 reads 1,234.57).
   - A list report's model number fields print as the screen shows them, the stored number without trailing zeros: a quantity of 2.125 prints 2.125 (was 2.12), 10.00 prints 10 (was 10.00), an integer 1500 prints 1500 (was 1,500.00). Their totals keep the number format as on screen: quantities of 2.125 and 1 total 3.13.
