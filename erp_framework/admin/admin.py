@@ -287,9 +287,11 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
         js = ("erp_framework/js/select2_compat.js",)
 
     def render_change_form(self, request, context, *args, **kwargs):
-        # Expose enable_view_view so the change form's object tools can hide the
-        # "View Statistics" button when the stats view is disabled (it would 403).
+        """Add ``enable_view_view`` (the object tools hide "View Statistics" without it) and, as Django, the
+        object as ``subtitle``; a ``subtitle`` from ``extra_context`` stays."""
         context["enable_view_view"] = self.enable_view_view
+        original = context.get("original")
+        context.setdefault("subtitle", original and str(original))
         return super().render_change_form(request, context, *args, **kwargs)
 
     def get_autocomplete_fields(self, request):
