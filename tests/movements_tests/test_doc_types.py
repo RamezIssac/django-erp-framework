@@ -4,6 +4,7 @@ from django.apps import apps
 from django.core import checks
 from django.test import SimpleTestCase
 from django.test.utils import isolate_apps
+from django.utils import translation
 
 from erp_framework.doc_types import (
     MINUS,
@@ -190,3 +191,11 @@ class DocTypeModelsTests(SimpleTestCase):
             ids = [e.id for e in doc_type_effects_check([apps.get_app_config("movements_tests")])]
             self.assertEqual(ids, ["erp_framework.W001"])
             self.assertEqual(doc_type_effects_check([apps.get_app_config("auth")]), [])
+
+
+class MovementsNameTests(SimpleTestCase):
+    def test_default_name_reads_as_the_entity_movements(self):
+        movements = apps.get_model("movements_tests", "CustomerMovements")
+        with translation.override("ar"):
+            arabic = str(movements._meta.verbose_name_plural)
+        self.assertEqual((str(movements._meta.verbose_name), arabic), ("customer movements", "حركات customer"))

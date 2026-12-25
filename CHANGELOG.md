@@ -86,6 +86,10 @@ All notable changes to this project are/will be documented in this file.
 - django-jazzy-tabler as a package requirement. It stays in `install_requires` for 1.9 and is removed in 1.10. A project on that theme installs `django-erp-framework[jazzy-tabler]`.
 
 ### Fixed
+- Arabic for the words the package prints on admin and guide pages: System Log and System Logs, the footer's Copyright and All rights reserved, View Statistics, View on site, Report code, Yes and No, the sheet keyboard help and the sheet's "Changed by someone else" message. The reporting app reads "Reports" and its model "Report" (migration `reporting.0003_verbose_names`, options only).
+- The log pages show an action by Django's own label (Addition, Change, Deletion; Arabic إضافة, تعديل, حذف). The Action filter offered "Update", untranslated, for Change.
+- A guide admonition written without a title (`:::tip`) is titled in the active language: Note, Tip, Important, Warning, Danger, Caution. It read the marker capitalized, in English.
+- A movements model with the default name (`entity_movements(Client)`) reads "<entity> movements" in the active language (Arabic "حركات <entity>"). `makemigrations` writes one `AlterModelOptions` per such model (no table change). A model given a `name` keeps the name Django derives from it.
 - Report results show a choice column by its label and a boolean column as Yes or No (Arabic نعم and لا), on the report screen, the print page, the CSV export and `run_report` alike (`ReportView.label_values`, `erp_framework.reporting.views.value_labels`). A choice value with no label shows as stored. Printed and exported values that change:
   - A choice field: its stored code becomes its label, e.g. a status `draft` reads "Draft", a cost kind `direct` reads "Direct", in the active language.
   - A boolean field, also through a relation (`user__is_active`) or on a group-by report: `True` and `False` read "Yes" and "No" (the screen showed `true` and `false`).

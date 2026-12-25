@@ -111,6 +111,9 @@ tables, strikethrough, fenced code, and ``:::`` container admonitions
     Deleting a document cannot be undone.
     :::
 
+An admonition without a title (``:::warning``) is titled in the active language ("Warning", Arabic "تحذير");
+``:::warning Before you delete`` sets its own title.
+
 Raw HTML in pages is escaped, never executed.
 
 Links to sibling pages (``[Sales](sales.md)``) are rewritten to the page

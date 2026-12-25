@@ -22,6 +22,12 @@ class Report(models.Model):
         verbose_name=_("Groups"),
     )
 
+    class Meta:
+        """The model's names on admin pages."""
+
+        verbose_name = _("Report")
+        verbose_name_plural = _("Reports")
+
     def __str__(self):
         from .registry import report_registry
         try:

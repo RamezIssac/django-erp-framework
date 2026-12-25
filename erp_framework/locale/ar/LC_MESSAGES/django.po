@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-04-18 17:34+0200\n"
+"POT-Creation-Date: 2026-12-25 16:07+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -15,41 +15,42 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 "
-"&& n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
-#: activity/admin.py:32 activity/admin.py:202
-#: admin/templates/erp_framework/reversion/object_history.html:17
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
+
+#: activity/admin.py:28 activity/admin.py:194
+#: admin/templates/erp_framework/reversion/object_history.html:19
 msgid "Action"
 msgstr "الإجراء"
 
-#: activity/admin.py:46 activity/admin.py:154
-#: admin/templates/erp_framework/reversion/object_history.html:16
-#: reporting/models.py:47
+#: activity/admin.py:39 activity/admin.py:147
+#: admin/templates/erp_framework/reversion/object_history.html:18
+#: reporting/models.py:54
 msgid "User"
 msgstr "المستخدم"
 
-#: activity/admin.py:79 activity/admin.py:208
+#: activity/admin.py:72 activity/admin.py:200
 msgid "Content Type"
 msgstr "نوع المحتوى"
 
-#: activity/admin.py:160
+#: activity/admin.py:153
 msgid "Comment"
 msgstr "تعليق"
 
-#: activity/admin.py:178
+#: activity/admin.py:171
 msgid "Slug/Name"
 msgstr "الاسم المختصر/الاسم"
 
-#: activity/admin.py:229 admin/admin.py:300 admin/admin.py:303
+#: activity/admin.py:221 admin/admin.py:377 admin/admin.py:380
+#: admin/jazzy_tabler_integration/templates/admin/change_form_object_tools.html:6
 #: admin/templates/erp_framework/reversion/revision_form.html:14
 msgid "History"
 msgstr "السجل"
 
-#: activity/admin.py:246
+#: activity/admin.py:241
 msgid "Recover"
 msgstr "استرجاع"
 
-#: activity/admin.py:252
+#: activity/admin.py:247
 msgid "review"
 msgstr "مراجعة"
 
@@ -65,47 +66,79 @@ msgstr "نشاطي"
 msgid "My Activities"
 msgstr "أنشطتي"
 
-#: admin/admin.py:97
+#: activity/models.py:16
+msgid "System Log"
+msgstr "سجل النظام"
+
+#: activity/models.py:17
+msgid "System Logs"
+msgstr "سجلات النظام"
+
+#: admin/admin.py:127
 msgid "Statistics for"
 msgstr "إحصاءات لـ"
 
-#: admin/admin.py:101
+#: admin/admin.py:131
 msgid "Stats"
 msgstr "الإحصاءات"
 
-#: admin/admin.py:111 admin/admin.py:571
+#: admin/admin.py:138 admin/admin.py:697
 #, python-format
 msgid "View %s"
 msgstr "عرض %s"
 
-#: admin/admin.py:250
+#: admin/admin.py:276
 msgid "No Data"
 msgstr "لا توجد بيانات"
 
-#: admin/admin.py:283
+#: admin/admin.py:366
 msgid "change"
 msgstr "تغيير"
 
-#: admin/admin.py:305
+#: admin/admin.py:382
 msgid "name"
 msgstr "الاسم"
 
-#: admin/admin.py:567
+#: admin/admin.py:403
+#, python-format
+msgid ""
+"Number %(taken)s was already taken: this %(name)s got number %(number)s."
+msgstr ""
+"الرقم %(taken)s مستخدم بالفعل: حصل هذا المستند (%(name)s) على الرقم "
+"%(number)s."
+
+#: admin/admin.py:693
 #, python-format
 msgid "Add %s"
 msgstr "إضافة %s"
 
-#: admin/admin.py:569
+#: admin/admin.py:695
 #, python-format
 msgid "Change %s"
 msgstr "تعديل %s"
 
-#: admin/base.py:123
+#: admin/admin.py:776 base/models.py:108 base/models.py:196 base/models.py:309
+msgid "Notes"
+msgstr "ملاحظات"
+
+#: admin/base.py:103
+#: admin/jazzmin_integration/templates/erp_framework/base_site.html:122
+#: admin/jazzy_tabler_integration/templates/jazzy_tabler/report_menu.html:10
+#: admin/templates/erp_framework/_reports_menu.html:9
+#: admin/templates/erp_framework/report.html:12
+#: admin/templates/erp_framework/report_groups.html:12
+#: admin/templates/erp_framework/report_groups.html:15 reporting/apps.py:60
+#: reporting/models.py:27
+msgid "Reports"
+msgstr "التقارير"
+
+#: admin/base.py:149
 #, python-format
 msgid "%(app)s administration"
 msgstr "إدارة %(app)s"
 
 #: admin/jazzmin_integration/templates/erp_framework/base_site.html:6
+#: admin/jazzy_tabler_integration/templates/erp_framework/base_site.html:8
 #: admin/templates/erp_framework/base_site.html:6
 msgid "Django ERP Framework"
 msgstr "إطار عمل Django ERP"
@@ -114,43 +147,136 @@ msgstr "إطار عمل Django ERP"
 msgid "Dashboard"
 msgstr "لوحة التحكم"
 
-#: admin/jazzmin_integration/templates/erp_framework/base_site.html:120
-#: admin/templates/erp_framework/_reports_menu.html:9
-#: admin/templates/erp_framework/report.html:10
-msgid "Reports"
-msgstr "التقارير"
+#: admin/jazzy_tabler_integration/templates/admin/change_form_object_tools.html:8
+msgid "View on site"
+msgstr "عرض على الموقع"
 
-#: admin/templates/erp_framework/report.html:9
+#: admin/jazzy_tabler_integration/templates/admin/change_form_object_tools.html:13
+msgid "View Statistics"
+msgstr "عرض الإحصاءات"
+
+#: admin/jazzy_tabler_integration/templates/erp_framework/includes/version_footer.html:9
+msgid "Version"
+msgstr "الإصدار"
+
+#: admin/jazzy_tabler_integration/templates/erp_framework/includes/version_footer.html:21
+msgid "Copyright"
+msgstr "حقوق النشر"
+
+#: admin/jazzy_tabler_integration/templates/erp_framework/includes/version_footer.html:21
+msgid "All rights reserved."
+msgstr "جميع الحقوق محفوظة."
+
+#: admin/prepopulated.py:157
+msgid ""
+"Changed by someone else after this page was loaded. Open the document again "
+"to see the saved value."
+msgstr ""
+"غيّره مستخدم آخر بعد تحميل هذه الصفحة. افتح المستند مرة أخرى لترى القيمة "
+"المحفوظة."
+
+#: admin/prepopulated.py:430
+msgid "Saving…"
+msgstr "جارٍ الحفظ…"
+
+#: admin/prepopulated.py:431
+msgid "All changes saved"
+msgstr "تم حفظ كل التغييرات"
+
+#: admin/prepopulated.py:432
+#, python-format
+msgid "%(count)s rows not saved"
+msgstr "%(count)s سطر لم يتم حفظه"
+
+#: admin/prepopulated.py:433
+msgid "Could not save this row."
+msgstr "تعذّر حفظ هذا السطر."
+
+#: admin/prepopulated.py:434
+msgid "Connection lost, retrying…"
+msgstr "انقطع الاتصال، جارٍ إعادة المحاولة…"
+
+#: admin/prepopulated.py:435
+msgid "Not saved yet: waiting for the connection."
+msgstr "لم يُحفظ بعد: في انتظار عودة الاتصال."
+
+#: admin/templates/erp_framework/admin/edit_inline/prepopulated_shortcuts.html:9
+msgid "Keyboard:"
+msgstr "لوحة المفاتيح:"
+
+#: admin/templates/erp_framework/admin/edit_inline/prepopulated_shortcuts.html:10
+msgid "previous / next row"
+msgstr "الصف السابق / التالي"
+
+#: admin/templates/erp_framework/admin/edit_inline/prepopulated_shortcuts.html:11
+msgid "first / last row"
+msgstr "الصف الأول / الأخير"
+
+#: admin/templates/erp_framework/admin/edit_inline/prepopulated_shortcuts.html:12
+msgid "jump 10 rows"
+msgstr "الانتقال 10 صفوف"
+
+#: admin/templates/erp_framework/admin/edit_inline/prepopulated_shortcuts.html:13
+msgid "previous / next cell"
+msgstr "الخلية السابقة / التالية"
+
+#: admin/templates/erp_framework/admin/edit_inline/prepopulated_shortcuts.html:14
+msgid "first / last cell in row"
+msgstr "الخلية الأولى / الأخيرة في الصف"
+
+#: admin/templates/erp_framework/admin/edit_inline/prepopulated_shortcuts.html:15
+msgid "next / previous cell"
+msgstr "الخلية التالية / السابقة"
+
+#: admin/templates/erp_framework/admin/edit_inline/prepopulated_shortcuts.html:16
+msgid "edit inside cell (or double-click)"
+msgstr "التعديل داخل الخلية (أو النقر المزدوج)"
+
+#: admin/templates/erp_framework/admin/edit_inline/prepopulated_shortcuts.html:17
+msgid "revert cell"
+msgstr "التراجع عن تعديل الخلية"
+
+#: admin/templates/erp_framework/print_report.html:49
+msgid "Total"
+msgstr "الإجمالي"
+
+#: admin/templates/erp_framework/report.html:11
+#: admin/templates/erp_framework/report_groups.html:10
 #: admin/templates/erp_framework/reversion/recover_form.html:7
-#: admin/templates/erp_framework/reversion/recover_list.html:7
+#: admin/templates/erp_framework/reversion/recover_list.html:9
 #: admin/templates/erp_framework/reversion/revision_form.html:7
 #: admin/templates/erp_framework/view.html:8
 msgid "Home"
 msgstr "الرئيسية"
 
-#: admin/templates/erp_framework/report.html:27
+#: admin/templates/erp_framework/report.html:38
 msgid "Results"
 msgstr "النتائج"
 
-#: admin/templates/erp_framework/reversion/object_history.html:8
+#: admin/templates/erp_framework/report_groups.html:43
+msgid "No reports available."
+msgstr "لا توجد تقارير متاحة."
+
+#: admin/templates/erp_framework/reversion/object_history.html:10
 msgid ""
 "Choose a date from the list below to revert to a previous version of this "
 "object."
 msgstr "اختر تاريخا من القائمة أدناه للرجوع إلى إصدار سابق من هذا الكائن."
 
-#: admin/templates/erp_framework/reversion/object_history.html:15
-#: admin/templates/erp_framework/reversion/recover_list.html:28
+#: admin/templates/erp_framework/reversion/object_history.html:17
+#: admin/templates/erp_framework/reversion/recover_list.html:30
 msgid "Date/time"
 msgstr "التاريخ/الوقت"
 
-#: admin/templates/erp_framework/reversion/object_history.html:38
+#: admin/templates/erp_framework/reversion/object_history.html:40
 msgid ""
 "This object doesn't have a change history. It probably wasn't added via this "
 "admin site."
-msgstr "لا يحتوي هذا الكائن على سجل تغييرات. ربما لم تتم إضافته عبر موقع الإدارة هذا."
+msgstr ""
+"لا يحتوي هذا الكائن على سجل تغييرات. ربما لم تتم إضافته عبر موقع الإدارة هذا."
 
 #: admin/templates/erp_framework/reversion/recover_form.html:13
-#: admin/templates/erp_framework/reversion/recover_list.html:14
+#: admin/templates/erp_framework/reversion/recover_list.html:16
 #, python-format
 msgid "Recover deleted %(name)s"
 msgstr "استرجاع %(name)s المحذوف"
@@ -159,12 +285,12 @@ msgstr "استرجاع %(name)s المحذوف"
 msgid "Press the save button below to recover this version of the object."
 msgstr "اضغط زر الحفظ أدناه لاسترجاع هذا الإصدار من الكائن."
 
-#: admin/templates/erp_framework/reversion/recover_list.html:22
+#: admin/templates/erp_framework/reversion/recover_list.html:24
 msgid ""
 "Choose a date from the list below to recover a deleted version of an object."
 msgstr "اختر تاريخا من القائمة أدناه لاسترجاع إصدار محذوف من كائن."
 
-#: admin/templates/erp_framework/reversion/recover_list.html:44
+#: admin/templates/erp_framework/reversion/recover_list.html:46
 msgid "There are no deleted objects to recover."
 msgstr "لا توجد كائنات محذوفة لاسترجاعها."
 
@@ -186,176 +312,140 @@ msgstr "إضافة %(name)s"
 msgid "ERP Framework"
 msgstr "إطار عمل ERP"
 
-#: base/models.py:64
+#: base/app_settings.py:181
+msgid "Opening balance"
+msgstr "رصيد افتتاحي"
+
+#: base/models.py:65
 msgid "owner"
 msgstr "المالك"
 
-#: base/models.py:67
+#: base/models.py:68
 msgid "creation date and time"
 msgstr "تاريخ ووقت الإنشاء"
 
-#: base/models.py:68
+#: base/models.py:69
 msgid "last modification"
 msgstr "آخر تعديل"
 
-#: base/models.py:72
+#: base/models.py:73
 msgid "last modification by"
 msgstr "آخر تعديل بواسطة"
 
-#: base/models.py:99
+#: base/models.py:100
 msgid "Identifier slug"
 msgstr "المعرف المختصر"
 
-#: base/models.py:100
+#: base/models.py:101
 msgid "For fast recall"
 msgstr "للاستدعاء السريع"
 
-#: base/models.py:106
+#: base/models.py:107
 msgid "Name"
 msgstr "الاسم"
 
-#: base/models.py:107 base/models.py:180 base/models.py:278
-msgid "Notes"
-msgstr "ملاحظات"
-
-#: base/models.py:176 base/models.py:274
+#: base/models.py:192 base/models.py:305 movements.py:29
 msgid "Slug"
 msgstr "المعرف المختصر"
 
-#: base/models.py:178 base/models.py:276
+#: base/models.py:194 base/models.py:307 movements.py:28
 msgid "Date"
 msgstr "التاريخ"
 
-#: base/models.py:181 base/models.py:279
-msgid "Value"
-msgstr "القيمة"
-
-#: base/models.py:186 base/models.py:284
-msgid "Created By"
-msgstr "أُنشئ بواسطة"
-
-#: base/models.py:189
-msgid "Created"
-msgstr "تاريخ الإنشاء"
-
-#: base/models.py:190 base/models.py:288
-msgid "Last modified"
-msgstr "آخر تعديل"
-
-#: base/models.py:194 base/models.py:292
-msgid "Last modification by"
-msgstr "آخر تعديل بواسطة"
-
-#: base/models.py:255
-msgid "Quantity"
-msgstr "الكمية"
-
-#: base/models.py:257
-msgid "Price"
-msgstr "السعر"
-
-#: base/models.py:259
-msgid "Discount"
-msgstr "الخصم"
-
-#: base/models.py:277
+#: base/models.py:195 base/models.py:308 movements.py:30
 msgid "Type"
 msgstr "النوع"
 
-#: base/models.py:287
+#: base/models.py:197 base/models.py:310 movements.py:31
+msgid "Value"
+msgstr "القيمة"
+
+#: base/models.py:202 base/models.py:315
+msgid "Created By"
+msgstr "أُنشئ بواسطة"
+
+#: base/models.py:205
+msgid "Created"
+msgstr "تاريخ الإنشاء"
+
+#: base/models.py:206 base/models.py:319
+msgid "Last modified"
+msgstr "آخر تعديل"
+
+#: base/models.py:210 base/models.py:323
+msgid "Last modification by"
+msgstr "آخر تعديل بواسطة"
+
+#: base/models.py:286
+msgid "Quantity"
+msgstr "الكمية"
+
+#: base/models.py:288
+msgid "Price"
+msgstr "السعر"
+
+#: base/models.py:290
+msgid "Discount"
+msgstr "الخصم"
+
+#: base/models.py:318
 msgid "Creation Timestamp"
 msgstr "الطابع الزمني للإنشاء"
 
-#: base/models.py:303
+#: base/models.py:334
 msgid "quantity"
 msgstr "الكمية"
 
-#: base/models.py:305
+#: base/models.py:336
 msgid "price"
 msgstr "السعر"
 
-#: base/models.py:307
+#: base/models.py:338
 msgid "discount"
 msgstr "الخصم"
 
-#: reporting/models.py:12
-msgid "Code"
-msgstr "الكود"
-
-#: reporting/models.py:14 reporting/models.py:37
-msgid "deleted"
-msgstr "محذوف"
-
-#: reporting/models.py:17
-msgid "Users"
-msgstr "المستخدمون"
-
-#: reporting/models.py:22
-msgid "Groups"
-msgstr "المجموعات"
-
-#: reporting/models.py:33
-msgid "View"
-msgstr "عرض"
-
-#: reporting/models.py:34
-msgid "Print"
-msgstr "طباعة"
-
-#: reporting/models.py:35
-msgid "Export"
-msgstr "تصدير"
-
-#: reporting/models.py:39
-msgid "Report"
-msgstr "التقرير"
-
-#: reporting/models.py:50
-msgid "User Report Permission"
-msgstr "صلاحية تقرير المستخدم"
-
-#: reporting/models.py:51
-msgid "User Report Permissions"
-msgstr "صلاحيات تقرير المستخدم"
-
-#: reporting/models.py:55
-msgid "Group"
-msgstr "المجموعة"
-
-#: reporting/models.py:58
-msgid "Group Report Permission"
-msgstr "صلاحية تقرير المجموعة"
-
-#: reporting/models.py:59
-msgid "Group Report Permissions"
-msgstr "صلاحيات تقرير المجموعة"
-
-#: admin/jazzy_tabler_integration/templates/erp_framework/includes/version_footer.html:9
-msgid "Version"
-msgstr "الإصدار"
-
-#: docs/templates/erp_docs/base.html:104
-#: docs/templates/erp_docs/includes/whats_new_link.html:5 docs/views.py:73
-msgid "What's new"
-msgstr "ما الجديد"
-
-#: docs/templates/erp_docs/whats_new.html:11
-msgid "No release notes are available yet."
-msgstr "لا توجد ملاحظات إصدار بعد."
-
-#: docs/settings.py:41
+#: docs/apps.py:18 docs/settings.py:41
 msgid "User guide"
 msgstr "دليل المستخدم"
 
-#: docs/templates/erp_docs/base.html:68
+#: docs/markdown.py:37
+msgid "Note"
+msgstr "ملاحظة"
+
+#: docs/markdown.py:38
+msgid "Tip"
+msgstr "تلميح"
+
+#: docs/markdown.py:39
+msgid "Important"
+msgstr "مهم"
+
+#: docs/markdown.py:40
+msgid "Warning"
+msgstr "تحذير"
+
+#: docs/markdown.py:41
+msgid "Danger"
+msgstr "خطر"
+
+#: docs/markdown.py:42
+msgid "Caution"
+msgstr "تنبيه"
+
+#: docs/templates/erp_docs/base.html:45
 msgid "Toggle navigation"
 msgstr "تغيير التصفّح"
 
-#: docs/templates/erp_docs/base.html:97
+#: docs/templates/erp_docs/base.html:71
 msgid "No pages available."
 msgstr "لا توجد صفحات متاحة."
 
-#: docs/templates/erp_docs/base.html:121
+#: docs/templates/erp_docs/base.html:78
+#: docs/templates/erp_docs/includes/whats_new_link.html:5 docs/views.py:81
+msgid "What's new"
+msgstr "ما الجديد"
+
+#: docs/templates/erp_docs/base.html:95
 msgid "Back to the application"
 msgstr "العودة إلى التطبيق"
 
@@ -367,84 +457,287 @@ msgstr "اختر صفحة من القائمة للبدء."
 msgid "No documentation pages are available yet."
 msgstr "لا توجد صفحات توثيق متاحة بعد."
 
-#: admin/prepopulated.py:349
-msgid "Saving…"
-msgstr "جارٍ الحفظ…"
+#: docs/templates/erp_docs/whats_new.html:11
+msgid "No release notes are available yet."
+msgstr "لا توجد ملاحظات إصدار بعد."
 
-#: admin/prepopulated.py:350
-msgid "All changes saved"
-msgstr "تم حفظ كل التغييرات"
+#: movements.py:79
+#, python-brace-format
+msgid "{entity} movements"
+msgstr "حركات {entity}"
 
-#: admin/prepopulated.py:351
+#: reporting/admin.py:53 reporting/models.py:26 reporting/models.py:46
+msgid "Report"
+msgstr "التقرير"
+
+#: reporting/mcp.py:271
 #, python-format
-msgid "%(count)s rows not saved"
-msgstr "%(count)s سطر لم يتم حفظه"
+msgid "Reports of that name: %(codes)s; pass one with its prefix."
+msgstr ""
 
-#: admin/prepopulated.py:352
-msgid "Could not save this row."
-msgstr "تعذّر حفظ هذا السطر."
+#: reporting/mcp.py:275
+#, python-format
+msgid "Closest report: run_report(report='%(code)s')."
+msgstr ""
 
-#: admin/prepopulated.py:353
-msgid "Connection lost, retrying…"
-msgstr "انقطع الاتصال، جارٍ إعادة المحاولة…"
+#: reporting/mcp.py:277
+msgid "Call list_reports for the codes you may run."
+msgstr ""
 
-#: admin/prepopulated.py:354
-msgid "Not saved yet: waiting for the connection."
-msgstr "لم يُحفظ بعد: في انتظار عودة الاتصال."
+#: reporting/mcp.py:828
+#, python-format
+msgid "Parameters of this report: %(names)s."
+msgstr ""
 
-#: reporting/templatetags/erp_reporting_tags.py
+#: reporting/mcp.py:834
+#, python-format
+msgid "%(name)s takes a date as YYYY-MM-DD, e.g. '%(example)s'."
+msgstr ""
+
+#: reporting/mcp.py:848
+#, python-format
+msgid "%(shown)s of %(count)s rows shown; totals cover all %(count)s."
+msgstr ""
+
+#: reporting/mcp.py:850
+#, python-format
+msgid "%(shown)s of %(count)s rows shown."
+msgstr ""
+
+#: reporting/mcp.py:853
+#, python-format
+msgid "For more rows pass max_rows (up to %(cap)s)."
+msgstr ""
+
+#: reporting/mcp.py:860
+msgid "No rows match."
+msgstr ""
+
+#: reporting/mcp.py:862
+#, python-format
+msgid "Widen start_date and end_date in params (now: %(window)s)."
+msgstr ""
+
+#: reporting/mcp.py:865
+#, python-format
+msgid "Or drop the %(names)s filter."
+msgstr ""
+
+#: reporting/mcp.py:881
+#, python-format
+msgid ""
+"For a top N pass order_by='-%(key)s' and max_rows=<n> (order_by keys: "
+"%(keys)s)."
+msgstr ""
+
+#: reporting/mcp.py:889
+#, python-format
+msgid ""
+"For one record pass params {'%(name)s': [<id>]} with an ID from "
+"resolve_entities."
+msgstr ""
+
+#: reporting/mcp.py:898
+#, python-format
+msgid "For totals run %(code)s (%(title)s)."
+msgstr ""
+
+#: reporting/mcp.py:903
+#, python-format
+msgid ""
+"For a top N or totals per group run_dynamic_report on %(model)s with kind "
+"'aggregate', group_by, order_by and max_rows=<n>."
+msgstr ""
+
+#: reporting/mcp.py:921
+#, python-format
+msgid "Sort by one of: %(keys)s; prefix '-' for highest first."
+msgstr ""
+
+#: reporting/mcp.py:923
+msgid "This report cannot be sorted."
+msgstr ""
+
+#: reporting/mcp.py:940
+#, python-format
+msgid ""
+"Balance to date, not only the date window: %(labels)s (includes everything "
+"before %(start)s)."
+msgstr ""
+
+#: reporting/mcp.py:962
+#, python-format
+msgid "start_date (%(start)s) is after end_date (%(end)s)."
+msgstr ""
+
+#: reporting/mcp.py:978
+#, python-format
+msgid ""
+"Narrow start_date and end_date in params to at most %(max)s periods (now: "
+"%(periods)s, %(window)s)."
+msgstr ""
+
+#: reporting/mcp.py:986
+#, python-format
+msgid ""
+"Pass params {'%(name)s': [<ids>]} with at most %(max)s IDs from "
+"resolve_entities."
+msgstr ""
+
+#: reporting/mcp.py:990
+#, python-format
+msgid "The report would return %(count)s computed columns; narrow it."
+msgstr ""
+
+#: reporting/mcp.py:992
+msgid "describe_report gives the parameters that narrow this report."
+msgstr ""
+
+#: reporting/mcp.py:1034
+msgid "You may not view this report."
+msgstr "لا يمكنك عرض هذا التقرير."
+
+#: reporting/mcp.py:1096
+#, python-format
+msgid "Field '%(field)s' of %(model)s is not available."
+msgstr ""
+
+#: reporting/mcp.py:1185
+msgid "You may not view any kind of record a dynamic report could read."
+msgstr ""
+
+#: reporting/mcp.py:1197
+msgid "You may not view one of the kinds of record in this report."
+msgstr ""
+
+#: reporting/mcp.py:1232
+#, python-format
+msgid ""
+"For a top N or totals per group use kind 'aggregate' with group_by and the "
+"column {'method': 'Sum', 'field': '%(column)s', 'name': '%(column)s'}, then "
+"order_by='-%(column)s' and max_rows=<n>."
+msgstr ""
+
+#: reporting/mcp.py:1239
+#, python-format
+msgid "For a top N pass order_by='-%(name)s' and max_rows=<n>."
+msgstr ""
+
+#: reporting/mcp.py:1263
+#, python-format
+msgid "Fields (%(marks)s) of %(line)s"
+msgstr ""
+
+#: reporting/mcp.py:1268
+msgid "list_dynamic_report_models gives the fields of each kind of record."
+msgstr ""
+
+#: reporting/models.py:12
+msgid "Code"
+msgstr "الكود"
+
+#: reporting/models.py:14 reporting/models.py:44
+msgid "deleted"
+msgstr "محذوف"
+
+#: reporting/models.py:17
+msgid "Users"
+msgstr "المستخدمون"
+
+#: reporting/models.py:22
+msgid "Groups"
+msgstr "المجموعات"
+
+#: reporting/models.py:39
+msgid "View"
+msgstr "عرض"
+
+#: reporting/models.py:40
+msgid "Print"
+msgstr "طباعة"
+
+#: reporting/models.py:41
+msgid "Export"
+msgstr "تصدير"
+
+#: reporting/models.py:43
+msgid "Report code"
+msgstr "رمز التقرير"
+
+#: reporting/models.py:57
+msgid "User Report Permission"
+msgstr "صلاحية تقرير المستخدم"
+
+#: reporting/models.py:58
+msgid "User Report Permissions"
+msgstr "صلاحيات تقرير المستخدم"
+
+#: reporting/models.py:62
+msgid "Group"
+msgstr "المجموعة"
+
+#: reporting/models.py:65
+msgid "Group Report Permission"
+msgstr "صلاحية تقرير المجموعة"
+
+#: reporting/models.py:66
+msgid "Group Report Permissions"
+msgstr "صلاحيات تقرير المجموعة"
+
+#: reporting/templatetags/erp_reporting_tags.py:153
 msgid "Today"
 msgstr "اليوم"
 
-#: reporting/templatetags/erp_reporting_tags.py
-msgid "This week"
-msgstr "هذا الأسبوع"
-
-#: reporting/templatetags/erp_reporting_tags.py
-msgid "This month"
-msgstr "هذا الشهر"
-
-#: reporting/templatetags/erp_reporting_tags.py
-msgid "Last month"
-msgstr "الشهر الماضي"
-
-#: reporting/templatetags/erp_reporting_tags.py
-msgid "This year"
-msgstr "هذا العام"
-
-#: reporting/templatetags/erp_reporting_tags.py
-msgid "Apply"
-msgstr "تطبيق"
-
-#: reporting/templatetags/erp_reporting_tags.py
-msgid "Cancel"
-msgstr "إلغاء"
-
-#: reporting/templatetags/erp_reporting_tags.py
-msgid "Custom range"
-msgstr "فترة مخصصة"
-
-#: reporting/templatetags/erp_reporting_tags.py
+#: reporting/templatetags/erp_reporting_tags.py:154
 msgid "Yesterday"
 msgstr "أمس"
 
-#: reporting/templatetags/erp_reporting_tags.py
+#: reporting/templatetags/erp_reporting_tags.py:155
+msgid "This week"
+msgstr "هذا الأسبوع"
+
+#: reporting/templatetags/erp_reporting_tags.py:156
 msgid "Last week"
 msgstr "الأسبوع الماضي"
 
-#: reporting/templatetags/erp_reporting_tags.py
+#: reporting/templatetags/erp_reporting_tags.py:157
 msgid "Last 7 days"
 msgstr "آخر 7 أيام"
 
-#: base/app_settings.py
-msgid "Opening balance"
-msgstr "رصيد افتتاحي"
+#: reporting/templatetags/erp_reporting_tags.py:158
+msgid "This month"
+msgstr "هذا الشهر"
 
-#: admin/templates/erp_framework/print_report.html
-msgid "Total"
-msgstr "الإجمالي"
+#: reporting/templatetags/erp_reporting_tags.py:159
+msgid "Last month"
+msgstr "الشهر الماضي"
 
-# Report page strings emitted by django-slick-reporting and the report packages.
+#: reporting/templatetags/erp_reporting_tags.py:160
+msgid "This year"
+msgstr "هذا العام"
+
+#: reporting/templatetags/erp_reporting_tags.py:181
+msgid "Apply"
+msgstr "تطبيق"
+
+#: reporting/templatetags/erp_reporting_tags.py:182
+msgid "Cancel"
+msgstr "إلغاء"
+
+#: reporting/templatetags/erp_reporting_tags.py:183
+msgid "Custom range"
+msgstr "فترة مخصصة"
+
+#: reporting/views.py:28
+msgid "Yes"
+msgstr "نعم"
+
+#: reporting/views.py:28
+msgid "No"
+msgstr "لا"
+
+# Report page strings emitted by django-slick-reporting and the report
+# packages.
 msgid "Share"
 msgstr "مشاركة"
 
@@ -489,12 +782,3 @@ msgstr "الصنف"
 
 msgid "store"
 msgstr "المخزن"
-
-#: admin/templates/erp_framework/report_groups.html
-msgid "No reports available."
-msgstr "لا توجد تقارير متاحة."
-
-#: admin/admin.py
-#, python-format
-msgid "Number %(taken)s was already taken: this %(name)s got number %(number)s."
-msgstr "الرقم %(taken)s مستخدم بالفعل: حصل هذا المستند (%(name)s) على الرقم %(number)s."

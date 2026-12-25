@@ -1,5 +1,5 @@
 from django.contrib import admin
-from django.contrib.admin.models import LogEntry, ADDITION, CHANGE, DELETION
+from django.contrib.admin.models import ACTION_FLAG_CHOICES, DELETION, LogEntry
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.template.defaultfilters import dictsort, capfirst, truncatewords
@@ -14,11 +14,7 @@ from erp_framework.sites import erp_admin_site
 from erp_framework.base import app_settings
 from erp_framework.base.helpers import RaPermissionWidgetExclude
 
-action_names = {
-    ADDITION: "Addition",
-    CHANGE: "Change",
-    DELETION: "Deletion",
-}
+action_names = dict(ACTION_FLAG_CHOICES)
 
 
 class FilterBase(admin.SimpleListFilter):
@@ -33,11 +29,8 @@ class ActionFilter(FilterBase):
     parameter_name = "action_flag"
 
     def lookups(self, request, model_admin):
-        vals = ()
-        for x in action_names.items():
-            verbose = x[1] if x[1] != "Change" else "Update"
-            vals += ((x[0], _(verbose)),)
-        return vals
+        """The action flags by Django's labels: Addition, Change, Deletion."""
+        return tuple(action_names.items())
 
 
 class UserFilter(FilterBase):
@@ -195,10 +188,8 @@ class LogEntryAdmin(DescriptionMixin, RaThemeMixin, admin.ModelAdmin):
         return filters
 
     def action_description(self, obj):
-        verbose = action_names[obj.action_flag]
-        # verbose = 'Update' if verbose == 'Change' else verbose
-
-        return _(verbose)
+        """The action flag by Django's label."""
+        return action_names[obj.action_flag]
 
     action_description.short_description = _("Action")
     action_description.admin_order_field = "action_flag"
