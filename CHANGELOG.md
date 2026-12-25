@@ -120,6 +120,8 @@ All notable changes to this project are/will be documented in this file.
 - `ReportRegistry.unregister_namespace()` and the `w_other_namespaces` argument of `unregister()`: both read registry shapes that no longer exist and raised.
 - The unused top-level `requirements.txt`. It listed `pytz`, `simplejson`, `dateutils` and `django-compressor`, dropped in 1.7.0.
 - `erp_framework.doc_types.DocType`, `DocTypeRegistry` and `doc_type_registry`. Nothing read the registry, and registering a `DocType` raised. Effects are declared with `doc_type_effects` on the transaction class.
+### Security
+- Saving a change form now needs the change permission, as in Django; before, a signed-in staff user with view permission alone could change values on an admin page whose own `get_form` returns a plain form.
 
 ## [1.8.1] - 2026-12-03
 ### Changed
