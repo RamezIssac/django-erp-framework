@@ -634,7 +634,9 @@ class EntityAdmin(RaThemeMixin, AdminViewMixin, VersionAdmin):
         else:
             obj = self.get_object(request, unquote(object_id), to_field)
 
-            if not self.has_view_or_change_permission(request, obj):
+            # As Django: saving needs change permission, viewing needs view or change.
+            check = {"POST": self.has_change_permission}.get(request.method, self.has_view_or_change_permission)
+            if not check(request, obj):
                 raise PermissionDenied
 
             if obj is None:

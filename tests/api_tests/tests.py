@@ -8,6 +8,7 @@ from decimal import Decimal
 from concurrency import run_at_once, slow_commits
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.db import connection
 from django.test import Client as HttpClient
 from django.test import TestCase, TransactionTestCase, override_settings
@@ -157,6 +158,17 @@ class ErpApiTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Rejected by whole_changeform_validation.")
         self.assertFalse(Order.objects.filter(slug="8").exists())
+
+    def test_view_only_user_cannot_patch(self):
+        _, body = self.create_order()
+        viewer = get_user_model().objects.create_user("viewer", "", "pw", is_staff=True)
+        viewer.user_permissions.add(Permission.objects.get(codename="view_order", content_type__app_label="api_tests"))
+        self.client.force_login(viewer)
+        api_admin.calls.clear()
+        status, _ = self.api("patch", f"{LIST}{body['pk']}/", {"notes": "changed"})
+        self.assertEqual(status, 403)
+        self.assertEqual(api_admin.calls, [])
+        self.assertEqual(Order.objects.get(pk=body["pk"]).notes, "")
 
     def test_list_and_detail(self):
         _, created = self.create_order()
