@@ -1,6 +1,8 @@
 {% extends 'erp_framework/base_site.html' %}
 
-{% load i18n erp_reporting_tags %}
+{% load i18n static erp_reporting_tags %}
+
+{% block extrahead %}{{ block.super }}<script src="{% static 'erp_framework/js/report_search.js' %}" defer></script>{% endblock %}
 
 {% block content_title %}{{ title }}{% endblock %}
 
@@ -19,8 +21,17 @@
 
 {% block content %}
     <div class="col-lg-12">
+        {% if groups %}
+            <div class="report-search mb-3" hidden>
+                <input type="search" class="form-control" autocomplete="off" aria-label="{% trans 'Search reports' %}"
+                       placeholder="{% trans 'Search reports' %}" aria-describedby="report-search-status">
+                <div id="report-search-status" class="form-text text-muted mt-1" role="status"
+                     data-count="{% blocktrans with number='{number}' %}Reports found: {{ number }}{% endblocktrans %}"
+                     data-none="{% trans 'No report matches your search.' %}"></div>
+            </div>
+        {% endif %}
         {% for group in groups %}
-            <div class="card mb-3 report-group">
+            <div class="card mb-3 report-group" data-group-title="{{ group.title }}">
                 {% if not report_group %}
                     <div class="card-header">
                         <h3 class="card-title">
