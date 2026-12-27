@@ -601,6 +601,28 @@ class ReportGroupPagesTest(ReportMenuTestCase):
         with translation.override("ar"):
             self.assertIn("لا توجد تقارير متاحة.", self.page(reverse("erp_framework:reports")).text())
 
+    def test_reports_page_carries_a_hidden_search_field(self):
+        """The search field comes hidden for the script to show, with its texts and the group titles; none without reports."""
+        with erp_settings(report_menu_groups=self.groups_setting):
+            page = self.page(reverse("erp_framework:reports"))
+            with translation.override("ar"):
+                arabic = self.page(reverse("erp_framework:reports"))
+        box = page(".report-search")
+        self.assertIsNotNone(box.attr("hidden"))
+        self.assertEqual(box("input").attr("placeholder"), "Search reports")
+        self.assertEqual(box("[role=status]").attr("data-count"), "Reports found: {number}")
+        self.assertEqual(box("[role=status]").attr("data-none"), "No report matches your search.")
+        self.assertIn("/static/erp_framework/js/report_search.js", [s.get("src") for s in page("script")])
+        self.assertEqual([card.get("data-group-title") for card in page(".report-group")][:2], ["Who owes what", "What was sold"])
+        self.assertEqual(
+            (arabic(".report-search input").attr("placeholder"), arabic(".report-search [role=status]").attr("data-count")),
+            ("ابحث في التقارير", "عدد التقارير: {number}"),
+        )
+        self.assertEqual(arabic(".report-search [role=status]").attr("data-none"), "لا توجد تقارير تطابق البحث.")
+        self.assertTrue(self.page(reverse("erp_framework:report_group", args=("client",)))(".report-search"))
+        self.client.force_login(self.limited_user)
+        self.assertFalse(self.page(reverse("erp_framework:reports"))(".report-search"))
+
     def test_anonymous_user_is_sent_to_the_login(self):
         """The reports page and the group pages go through ``admin_view``."""
         self.client.logout()

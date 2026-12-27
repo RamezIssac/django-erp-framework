@@ -90,6 +90,21 @@ Each admin site serves two pages built from the same groups, for the reports the
 - ``reports/<group slug>/`` (URL name ``report_group``) lists one group. It answers 404 for a slug of no group and
   for a group the user has no report in.
 
+Both pages open with a search field that filters the listed reports while typing, in the browser:
+
+- A report stays when every typed word, in any order, is in its title, its description or its group's title. A word
+  in a group's title keeps the whole group. A group with no report left disappears; with no report at all one line
+  says so, and the field announces the number of reports found to screen readers.
+- Arabic matches as typed: ة and ه, أ إ آ and ا, ى and ي count as the same letter, tatweel and diacritics are
+  ignored. Latin letters match in any case. For example "اجمالى المده" finds "إجمالي رصيد آخر المدة".
+- Enter opens the report when one is left, Escape clears the field. The field takes the focus when the page opens,
+  except on a touch screen.
+- On a group page the group's title is in the page title and not in the list, so only titles and descriptions match.
+
+The field is in ``erp_framework/report_groups.html`` and its script in ``erp_framework/js/report_search.js``. The
+page serves the field hidden and the script shows it: without JavaScript the page lists every report, without the
+field. The search reads the page only: it sends no request and shows no report the page does not list.
+
 In the sidebar the "Reports" heading links to the first page. A click on a group title opens the group page; the
 rest of the group row expands the group in place.
 

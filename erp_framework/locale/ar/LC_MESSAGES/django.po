@@ -253,7 +253,21 @@ msgstr "الرئيسية"
 msgid "Results"
 msgstr "النتائج"
 
-#: admin/templates/erp_framework/report_groups.html:43
+#: admin/templates/erp_framework/report_groups.html:26
+#: admin/templates/erp_framework/report_groups.html:27
+msgid "Search reports"
+msgstr "ابحث في التقارير"
+
+#: admin/templates/erp_framework/report_groups.html:29
+#, python-format
+msgid "Reports found: %(number)s"
+msgstr "عدد التقارير: %(number)s"
+
+#: admin/templates/erp_framework/report_groups.html:30
+msgid "No report matches your search."
+msgstr "لا توجد تقارير تطابق البحث."
+
+#: admin/templates/erp_framework/report_groups.html:54
 msgid "No reports available."
 msgstr "لا توجد تقارير متاحة."
 

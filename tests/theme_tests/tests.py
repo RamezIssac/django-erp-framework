@@ -56,6 +56,10 @@ class WithoutJazzyTablerTest(GuidePageMixin, TestCase):
     def test_admin_index_renders(self):
         self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
 
+    def test_reports_page_renders_with_its_search_script(self):
+        """The reports page renders without the theme and loads its search script."""
+        self.assertContains(self.client.get(reverse("admin:reports")), "erp_framework/js/report_search.js")
+
     def test_user_guide_renders_without_theme_assets(self):
         response = self.client.get(reverse("erp_docs:index"))
         self.assertContains(response, "Guide home.")
