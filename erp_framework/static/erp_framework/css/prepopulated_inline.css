@@ -23,16 +23,11 @@ tr.form-row.erp-row-active > td {
     min-width: 4rem;
     padding-left: 0.4rem;
     padding-right: 0.4rem;
-    text-align: end;
+    text-align: right;
     font-variant-numeric: tabular-nums;
     -moz-appearance: textfield;
     appearance: textfield;
     direction: ltr; /* the minus stays in front in a right-to-left page */
-}
-
-.erp-grid td input[type=number]:dir(rtl),
-.erp-grid td input.erp-num:dir(rtl) {
-    text-align: left;
 }
 
 .erp-grid td input[type=number]::-webkit-outer-spin-button,
