@@ -763,7 +763,6 @@ class TransactionAdmin(EntityAdmin):
     list_display_links = ("slug", "date")
     fields = (("slug", "date"),)
     exclude = ("type",)
-    formfield_overrides = {}
     date_hierarchy = "date"
     type = None
 

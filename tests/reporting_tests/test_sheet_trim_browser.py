@@ -197,7 +197,7 @@ class TrimZerosComputedBrowserTest(SheetBrowserTestCase):
 
 @override_settings(ROOT_URLCONF="reporting_tests.urls", USE_TZ=False, LANGUAGE_CODE="ar")
 class RightToLeftNumbersBrowserTest(SheetBrowserTestCase):
-    """In a right-to-left sheet numbers read left to right, the minus in front, with the option on or off."""
+    """In a right-to-left sheet numbers stand at the right and read left to right, the minus in front."""
 
     computed = {"value": "0 - 11453.3"}
 
@@ -208,7 +208,7 @@ class RightToLeftNumbersBrowserTest(SheetBrowserTestCase):
         self.assertTrue(self.selenium.execute_script(MINUS_IN_FRONT))
         cell = self.cell("Client 1")
         self.assertEqual(cell.value_of_css_property("direction"), "ltr")
-        self.assertEqual(cell.value_of_css_property("text-align"), "left")
+        self.assertEqual(cell.value_of_css_property("text-align"), "right")
 
     def test_option_on(self):
         self.check_minus_in_front("-22906.6")

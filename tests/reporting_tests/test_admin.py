@@ -6,6 +6,8 @@ from unittest import mock
 from django import test
 from django.conf import settings
 from django.contrib.admin.models import LogEntry
+from django.contrib.admin.widgets import AdminTextareaWidget
+from django.db import models
 from django.test import RequestFactory
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -72,6 +74,24 @@ class TestAdminFunctionality(test.TestCase):
             actions = erp_admin_site._registry[Client].get_actions(response.wsgi_request)
         self.assertContains(response, 'value="delete_selected"')
         self.assertIn("delete_selected", actions)
+
+
+class TestTransactionNotes(test.TestCase):
+    """The Notes text box of a document form."""
+
+    def notes_rows(self, admin_class):
+        """The ``rows`` of the Notes box on ``admin_class``'s form."""
+        form = admin_class(Invoice, erp_admin_site).get_form(RequestFactory().get("/"), fields=["notes"])
+        return form.base_fields["notes"].widget.attrs["rows"]
+
+    def test_two_rows_as_on_an_entity(self):
+        self.assertEqual(self.notes_rows(TransactionAdmin), 2)
+
+    def test_a_subclass_override_wins(self):
+        class TallNotesAdmin(TransactionAdmin):
+            formfield_overrides = {models.TextField: {"widget": AdminTextareaWidget(attrs={"rows": 7})}}
+
+        self.assertEqual(self.notes_rows(TallNotesAdmin), 7)
 
 
 @test.override_settings(ROOT_URLCONF="reporting_tests.urls")
