@@ -95,10 +95,13 @@ clone the repo, install the test requirements and run the tests::
     $ coverage html
 
 
+Open a pull request as a draft and mark it ready for review when it is finished: the checks start then.
+
+
 Mutation testing
 ~~~~~~~~~~~~~~~~
 
-Each pull request runs mutation testing on the Python lines it changes and measures their coverage
+Each ready pull request runs mutation testing on the Python lines it changes and measures their coverage
 (``scripts/mutate_changed.py``, ``Mutation`` workflow). It posts the mutant counts, the changed-lines
 coverage, up to 40 surviving mutants and the changed lines no test runs to the job summary and a PR
 comment. It is a report: survivors and uncovered lines do not fail the PR. To run the same check
