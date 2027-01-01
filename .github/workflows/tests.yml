@@ -3,18 +3,21 @@ name: Tests
 on:
   push:
     branches: [develop]
+  # Checks wait for "ready for review": a new job without `needs` takes the same draft `if`.
   pull_request:
     branches: [develop]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   test:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
