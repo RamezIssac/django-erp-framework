@@ -5,6 +5,7 @@ name: API surface
 on:
   pull_request:
     branches: [develop]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: api-surface-${{ github.event.pull_request.number }}
@@ -15,6 +16,7 @@ permissions:
 
 jobs:
   api-surface:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
