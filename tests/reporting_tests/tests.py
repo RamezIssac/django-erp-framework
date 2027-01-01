@@ -20,7 +20,10 @@ from .models import Client, Product, SimpleSales, InvoiceLine, Journal
 
 User = get_user_model()
 SUPER_LOGIN = dict(username="superlogin", password="password")
-year = now().year
+today = datetime.date.today()
+year = today.year
+# The window of the sales in BaseTestData; the default window ends today and misses them early in the year.
+SALES_WINDOW = {"start_date": f"{year}-01-01", "end_date": f"{year}-03-31"}
 
 
 def get_rows(data):
@@ -196,7 +199,7 @@ class ReportTest(BaseTestData, TestCase):
                 "erp_framework:report",
                 args=("client", "clientsalesmonthlyseries"),
             ),
-            data={"client_id": self.client1.pk},
+            data={"client_id": self.client1.pk, **SALES_WINDOW},
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )
         self.assertEqual(response.status_code, 200)

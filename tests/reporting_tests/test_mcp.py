@@ -16,9 +16,11 @@ from erp_framework.reporting.models import UserReportPermission
 from .admin import ClientAdmin, ProductAdmin, SimpleSalesAdmin
 from .models import Client, Product, RushOrder, SimpleSales
 from .reports import ClientDetailedStatement, ClientTotalBalance
-from .tests import BaseTestData, year
+from .tests import SALES_WINDOW, BaseTestData, today, year
 
 HAS_ADMIN_API = importlib.util.find_spec("admin_api_mcp") is not None
+# What list_reports says of the default window, 1 January to today.
+DEFAULT_DATES = "today to today" if (today.month, today.day) == (1, 1) else f"{year}-01-01 to today"
 PRODUCT_TOKEN = type("Token", (), {"scopes": ["reporting_tests.product:view"], "prefix": "t"})()
 
 
@@ -79,7 +81,7 @@ class ReportToolsTests(BaseTestData, TestCase):
                 "dates": "all",
             },
         )
-        self.assertEqual(reports["client.clientsalesmonthlyseries"]["dates"], f"{year}-01-01 to today")
+        self.assertEqual(reports["client.clientsalesmonthlyseries"]["dates"], DEFAULT_DATES)
         self.assertEqual(reports["client.clientsalesmonthlyseries"]["shape"], "by client monthly")
         self.assertEqual(reports["product.productclientsalesmatrix"]["shape"], "by client x client")
         self.assertEqual(reports["client.clientdetailedstatement"]["shape"], "list")
@@ -541,7 +543,7 @@ class RowPolicyTests(BaseTestData, TestCase):
 
     def test_a_report_without_total_columns_keeps_its_rows(self):
         call = self.small_site(report_max_rows=2, report_summary_rows=1)
-        out = call("run_report", {"report": "client.clientdatedstatement"})
+        out = call("run_report", {"report": "client.clientdatedstatement", "params": SALES_WINDOW})
         self.assertEqual(len(out["rows"]), 2)
         self.assertEqual(out["totals"], {})
 
@@ -619,7 +621,7 @@ class RowPolicyTests(BaseTestData, TestCase):
         self.assertEqual(out["help"], ["run_report(report='client.balances', order_by='-__balance__')"])
 
     def test_period_order_on_a_time_series_keeps_the_rows(self):
-        report = {"report": "client.clientsalesmonthlyseries", "params": {"start_date": f"{year}-01-01"}}
+        report = {"report": "client.clientsalesmonthlyseries", "params": SALES_WINDOW}
         plain, err = self.call("run_report", report)
         for order_by in ("period", "__period__"):
             with self.subTest(order_by=order_by):
@@ -709,7 +711,8 @@ class RowPolicyTests(BaseTestData, TestCase):
         self.assertFalse([line for line in out["help"] if line.startswith("For a top N")])
 
     def test_row_count_line_without_totals(self):
-        out = self.small_site(report_max_rows=2)("run_report", {"report": "client.clientdatedstatement"})
+        call = self.small_site(report_max_rows=2)
+        out = call("run_report", {"report": "client.clientdatedstatement", "params": SALES_WINDOW})
         self.assertEqual(
             out["help"],
             [
@@ -927,9 +930,9 @@ class ReportRoutingTests(BaseTestData, TestCase):
         named = [line for line in lines if not line.startswith("[")]
         self.assertEqual(len(named), len(self.call("list_reports")[0]["reports"]))
         self.assertIn("balances|Clients Balances|by client|^__balance__=Closing Total,__total__=Sum of value|balance", lines)
-        self.assertIn(f"clientdatedstatement|Client dated statement|list|dates {year}-01-01 to today", lines)
+        self.assertIn(f"clientdatedstatement|Client dated statement|list|dates {DEFAULT_DATES}", lines)
         self.assertIn(
-            f"clientsalesmonthlyseries|Client Sales Monthly|by client monthly|balance|dates {year}-01-01 to today",
+            f"clientsalesmonthlyseries|Client Sales Monthly|by client monthly|balance|dates {DEFAULT_DATES}",
             lines,
         )
         request = RequestFactory().post("/mcp/")
@@ -961,7 +964,7 @@ class ReportRoutingTests(BaseTestData, TestCase):
         with mock.patch.object(ClientTotalBalance, "group_by", "movement__client"):
             self.assertEqual(report_shape(ClientTotalBalance), "by client")
         with mock.patch.multiple(ClientTotalBalance, start_date_field_name="date", end_date_field_name="date"):
-            self.assertEqual(default_dates(request, ClientTotalBalance), f"{year}-01-01 to today")
+            self.assertEqual(default_dates(request, ClientTotalBalance), DEFAULT_DATES)
         own = {"start_date": datetime.date(2025, 1, 1), "end_date": None}
         with mock.patch.object(ClientSalesMonthlySeries, "get_initial", lambda view: own):
             self.assertEqual(default_dates(request, ClientSalesMonthlySeries), "2025-01-01 to any")
